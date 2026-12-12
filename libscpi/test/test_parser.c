@@ -380,6 +380,14 @@ static void testErrorHandlingDeviceDependent(void) {
 #endif /* USE_DEVICE_DEPENDENT_ERROR_INFORMATION */
     TEST_CMDERR("-350,\"Queue overflow\"\r\n");
     TEST_CMDERR("0,\"No error\"\r\n");
+
+    /* Positive codes are device-defined errors (SCPI 21.8.11), so they
+       must set the DDE bit in ESR like the -300..-399 range does. */
+    SCPI_RegSet(&scpi_context, SCPI_REG_ESR, 0);
+    SCPI_ErrorPush(&scpi_context, 401);
+    CU_ASSERT_EQUAL(SCPI_RegGet(&scpi_context, SCPI_REG_ESR), ESR_DER);
+    TEST_CMDERR("401,\"Unknown error\"\r\n");
+    TEST_CMDERR("0,\"No error\"\r\n");
 }
 
 static void testIEEE4882(void) {
