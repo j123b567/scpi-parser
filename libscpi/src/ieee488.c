@@ -232,6 +232,26 @@ void SCPI_RegSet(scpi_t * context, scpi_reg_name_t name, scpi_reg_val_t val) {
                 break;
             }
             case SCPI_REG_CLASS_ENAB:
+            {
+                /* The summary bit is (event & enable), so a new enable
+                 * mask must re-evaluate it against the event register
+                 * as it stands -- the event may have latched before
+                 * the mask was written. */
+                scpi_bool_t summary = (SCPI_RegGet(context, register_group.event) & val) != 0;
+
+                if (register_group.parent_reg == SCPI_REG_NONE) {
+                    return;
+                }
+
+                name = register_group.parent_reg;
+                val = SCPI_RegGet(context, register_group.parent_reg);
+                if (summary) {
+                    val |= register_group.parent_bit;
+                } else {
+                    val &= ~(register_group.parent_bit);
+                }
+                break;
+            }
             case SCPI_REG_CLASS_NTR:
             case SCPI_REG_CLASS_PTR:
                 return;
