@@ -512,6 +512,30 @@ static void testIEEE4882(void) {
     TEST_IEEE4882_REG(SCPI_REG_COUNT + 1, 0);
     TEST_IEEE4882_REG_SET(SCPI_REG_OPERE, 1);
     TEST_IEEE4882_REG(SCPI_REG_OPERE, 1);
+
+    /* Writing an enable register after the event has latched must
+     * re-evaluate the summary bit in STB, in both directions. */
+    TEST_IEEE4882("*CLS\r\n", "");
+    TEST_IEEE4882("*ESE 0\r\n", "");
+    TEST_IEEE4882("*SRE 0\r\n", "");
+    TEST_IEEE4882("*OPC\r\n", ""); /* ESR_OPC latched, but ESE is 0 */
+    TEST_IEEE4882("*STB?\r\n", "0\r\n");
+    TEST_IEEE4882("*ESE 1\r\n", "");
+    TEST_IEEE4882("*STB?\r\n", "32\r\n"); /* STB_ESR */
+    TEST_IEEE4882("*SRE 32\r\n", "");
+    TEST_IEEE4882("*STB?\r\n", "96\r\n"); /* STB_ESR | STB_SRQ */
+    TEST_IEEE4882("*ESE 0\r\n", ""); /* clearing the mask clears STB_ESR */
+    TEST_IEEE4882("*STB?\r\n", "0\r\n");
+    TEST_IEEE4882("*SRE 0\r\n", "");
+    TEST_IEEE4882("*CLS\r\n", "");
+
+    /* Same for the operation status group. */
+    TEST_IEEE4882_REG_SET(SCPI_REG_OPERE, 0);
+    TEST_IEEE4882_REG_SET(SCPI_REG_OPER, 1);
+    TEST_IEEE4882("*STB?\r\n", "0\r\n");
+    TEST_IEEE4882("STATus:OPERation:ENABle 1\r\n", "");
+    TEST_IEEE4882("*STB?\r\n", "128\r\n"); /* STB_OPS */
+    TEST_IEEE4882("*CLS\r\n", "");
 }
 
 #define TEST_ParamInt32(data, mandatory, expected_value, expected_result, expected_error_code) \
