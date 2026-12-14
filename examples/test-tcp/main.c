@@ -43,6 +43,7 @@
 #include <sys/socket.h>
 #include <sys/ioctl.h>
 #include <errno.h>
+#include <signal.h>
 #include <arpa/inet.h>
 #include <unistd.h>
 #include <netinet/tcp.h>
@@ -53,11 +54,30 @@
 size_t SCPI_Write(scpi_t * context, const char * data, size_t len) {
     if (context->user_context != NULL) {
         int fd = *(int *) (context->user_context);
+        size_t written = 0;
 
         int state = 1;
         setsockopt(fd, IPPROTO_TCP, TCP_CORK, &state, sizeof(state));
 
-        return write(fd, data, len);
+        /* write() may send only part of the reply, and returns -1 when the
+         * peer has already closed; report what actually went out instead
+         * of casting -1 to a huge size_t. SIGPIPE is ignored in main(), so
+         * a closed peer shows up here as EPIPE and the recv() loop then
+         * sees the close and returns to accept(). */
+        while (written < len) {
+            ssize_t rc = write(fd, data + written, len - written);
+            if (rc < 0) {
+                if (errno == EINTR) {
+                    continue;
+                }
+                break;
+            }
+            if (rc == 0) {
+                break;
+            }
+            written += (size_t) rc;
+        }
+        return written;
     }
     return 0;
 }
@@ -186,6 +206,9 @@ int main(int argc, char** argv) {
 
     int listenfd;
     char smbuffer[10];
+
+    /* a client that closes mid-reply must not kill the server */
+    signal(SIGPIPE, SIG_IGN);
 
     /* user_context will be pointer to socket */
     scpi_context.user_context = NULL;

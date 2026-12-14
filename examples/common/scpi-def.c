@@ -42,7 +42,9 @@
 #include "scpi-def.h"
 
 static scpi_result_t DMM_MeasureVoltageDcQ(scpi_t * context) {
-    scpi_number_t param1, param2;
+    /* zeroed so a missing optional parameter does not leave param1/param2
+     * uninitialized when they are printed below */
+    scpi_number_t param1 = {0}, param2 = {0};
     char bf[15];
     fprintf(stderr, "meas:volt:dc\r\n"); /* debug command name */
 
@@ -70,7 +72,9 @@ static scpi_result_t DMM_MeasureVoltageDcQ(scpi_t * context) {
 }
 
 static scpi_result_t DMM_MeasureVoltageAcQ(scpi_t * context) {
-    scpi_number_t param1, param2;
+    /* zeroed so a missing optional parameter does not leave param1/param2
+     * uninitialized when they are printed below */
+    scpi_number_t param1 = {0}, param2 = {0};
     char bf[15];
     fprintf(stderr, "meas:volt:ac\r\n"); /* debug command name */
 
@@ -234,7 +238,11 @@ static scpi_result_t TEST_Chanlst(scpi_t *context) {
             chanlst_idx = 0; /* call first index */
             arr_idx = 0; /* set arr_idx to 0 */
             do { /* if valid, iterate over channel_list_param index while res == valid (do-while cause we have to do it once) */
-                res = SCPI_ExprChannelListEntry(context, &channel_list_param, chanlst_idx, &is_range, values_from, values_to, 4, &dimensions);
+                res = SCPI_ExprChannelListEntry(context, &channel_list_param, chanlst_idx, &is_range, values_from, values_to, MAXDIM, &dimensions);
+                if ((res != SCPI_EXPR_OK) || (dimensions > MAXDIM)) {
+                    /* more dimensions than values_from/values_to can hold */
+                    return SCPI_RES_ERR;
+                }
                 if (is_range == FALSE) { /* still can have multiple dimensions */
                     if (dimensions == 1) {
                         /* here we have our values
@@ -319,7 +327,7 @@ static scpi_result_t TEST_Chanlst(scpi_t *context) {
                 }
                 /* increase index */
                 chanlst_idx++;
-            } while (SCPI_EXPR_OK == SCPI_ExprChannelListEntry(context, &channel_list_param, chanlst_idx, &is_range, values_from, values_to, 4, &dimensions));
+            } while (SCPI_EXPR_OK == SCPI_ExprChannelListEntry(context, &channel_list_param, chanlst_idx, &is_range, values_from, values_to, MAXDIM, &dimensions));
             /* while checks, whether incremented index is valid */
         }
         /* do something at the end if needed */
