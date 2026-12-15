@@ -1376,6 +1376,12 @@ int scpiParser_parseProgramData(lex_state_t * state, scpi_token_t * token) {
                 token->len += wsLen + suffixLen;
                 token->type = SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX;
                 result = token->len;
+            } else {
+                /* The whitespace before a missing suffix was still
+                 * consumed, so count it. Otherwise the caller sizes
+                 * the parameter list short by that many characters
+                 * and the last parameter loses its tail ("1 , 3"). */
+                realLen += wsLen;
             }
         }
     }
