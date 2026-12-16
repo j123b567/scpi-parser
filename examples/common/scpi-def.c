@@ -236,6 +236,12 @@ static scpi_result_t TEST_Chanlst(scpi_t *context) {
             do { /* if valid, iterate over channel_list_param index while res == valid (do-while cause we have to do it once) */
                 res = SCPI_ExprChannelListEntry(context, &channel_list_param, chanlst_idx, &is_range, values_from, values_to, 4, &dimensions);
                 if (is_range == FALSE) { /* still can have multiple dimensions */
+                    /* a list that fills the array exactly is fine; only
+                     * reject an entry that would not fit, and check before
+                     * writing so an over-long list cannot overflow it */
+                    if (arr_idx >= MAXROW * MAXCOL) {
+                        return SCPI_RES_ERR;
+                    }
                     if (dimensions == 1) {
                         /* here we have our values
                          * row == values_from[0]
@@ -254,9 +260,6 @@ static scpi_result_t TEST_Chanlst(scpi_t *context) {
                         return SCPI_RES_ERR;
                     }
                     arr_idx++; /* inkrement array where we want to save our values to, not neccessary otherwise */
-                    if (arr_idx >= MAXROW * MAXCOL) {
-                        return SCPI_RES_ERR;
-                    }
                 } else if (is_range == TRUE) {
                     if (values_from[0] > values_to[0]) {
                         dir_row = -1; /* we have to decrement from values_from */
@@ -283,12 +286,12 @@ static scpi_result_t TEST_Chanlst(scpi_t *context) {
                                  * row == n
                                  * col == m
                                  * call a function or something */
-                                array[arr_idx].row = n;
-                                array[arr_idx].col = m;
-                                arr_idx++;
                                 if (arr_idx >= MAXROW * MAXCOL) {
                                     return SCPI_RES_ERR;
                                 }
+                                array[arr_idx].row = n;
+                                array[arr_idx].col = m;
+                                arr_idx++;
                                 if (m == (size_t)values_to[1]) {
                                     /* endpoint reached, stop column for-loop */
                                     for_stop_col = TRUE;
@@ -300,12 +303,12 @@ static scpi_result_t TEST_Chanlst(scpi_t *context) {
                              * row == n
                              * col == 0 (fixed number)
                              * call function or sth. */
-                            array[arr_idx].row = n;
-                            array[arr_idx].col = 0;
-                            arr_idx++;
                             if (arr_idx >= MAXROW * MAXCOL) {
                                 return SCPI_RES_ERR;
                             }
+                            array[arr_idx].row = n;
+                            array[arr_idx].col = 0;
+                            arr_idx++;
                         }
                         if (n == (size_t)values_to[0]) {
                             /* endpoint reached, stop row for-loop */
