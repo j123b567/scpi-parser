@@ -500,8 +500,14 @@ size_t SCPI_NumberToStr(scpi_t * context, const scpi_choice_def_t * special, scp
         unit = translateUnitInverse(context->units, value->unit);
 
         if (unit) {
-            strncat(str, " ", len - result);
-            if (result + 2 < len) {
+            /* strncat always appends a terminating '\0' on top of the
+               characters it copies, so the copy limits have to leave
+               room for it: at most len - result - 1 characters can be
+               added to a string of length result in a buffer of len. */
+            str[result] = ' ';
+            result += 1;
+            str[result] = '\0';
+            if (result + 1 < len) {
                 strncat(str, unit, len - result - 1);
             }
             result = strlen(str);
