@@ -86,7 +86,9 @@ scpi_expr_result_t SCPI_ExprNumericListEntry(scpi_t * context, scpi_parameter_t 
     int i;
     scpi_expr_result_t res = SCPI_EXPR_OK;
 
-    if (!isRange || !valueFrom || !valueTo || !param) {
+    /* a negative index would skip the loop below and report
+       SCPI_EXPR_OK without writing any of the output values */
+    if (!isRange || !valueFrom || !valueTo || !param || (index < 0)) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
         return SCPI_EXPR_ERROR;
     }
@@ -270,7 +272,9 @@ scpi_expr_result_t SCPI_ExprChannelListEntry(scpi_t * context, scpi_parameter_t 
     scpi_expr_result_t res = SCPI_EXPR_OK;
     scpi_token_t token;
 
-    if (!isRange || !param || !dimensions || (length && (!valuesFrom || !valuesTo))) {
+    /* a negative index would skip the loop below and report
+       SCPI_EXPR_OK without writing any of the output values */
+    if (!isRange || !param || !dimensions || (index < 0) || (length && (!valuesFrom || !valuesTo))) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
         return SCPI_EXPR_ERROR;
     }
