@@ -563,6 +563,10 @@ static void test_matchCommand() {
     TEST_MATCH_COMMAND("ABcc:AACddd", ":abcc:aacdd", FALSE);
     TEST_MATCH_COMMAND("ABcc:AACddd", ":a:aac", FALSE);
     TEST_MATCH_COMMAND("?", "?", TRUE);
+    TEST_MATCH_COMMAND("", "A", FALSE); /* empty pattern */
+    TEST_MATCH_COMMAND("A", "", FALSE); /* empty command */
+    TEST_MATCH_COMMAND("A?", "", FALSE); /* empty command, query pattern */
+    TEST_MATCH_COMMAND("", "", FALSE);
     TEST_MATCH_COMMAND("A?", "A?", TRUE);
     TEST_MATCH_COMMAND("A", "A?", FALSE);
     TEST_MATCH_COMMAND("A?", "A", FALSE);

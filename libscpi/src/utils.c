@@ -517,10 +517,22 @@ scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int
     int32_t *number_ptr = NULL;
 
     const char * pattern_ptr = pattern;
-    int pattern_len = strlen(pattern);
-
     const char * cmd_ptr = cmd;
-    size_t cmd_len = SCPIDEFINE_strnlen(cmd, len);
+    int pattern_len;
+    size_t cmd_len;
+
+    /* an empty pattern or command cannot match; the query check below
+       reads the last character of both, so bail out before that */
+    if (!pattern || !cmd) {
+        return FALSE;
+    }
+
+    pattern_len = strlen(pattern);
+    cmd_len = SCPIDEFINE_strnlen(cmd, len);
+
+    if ((pattern_len == 0) || (cmd_len == 0)) {
+        return FALSE;
+    }
 
     /* both commands are query commands? */
     if (pattern_ptr[pattern_len - 1] == '?') {
