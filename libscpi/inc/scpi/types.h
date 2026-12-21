@@ -198,6 +198,8 @@ extern "C" {
     };
     typedef struct _scpi_const_buffer_t scpi_const_buffer_t;
 
+    /* The library does not model the MAV bit (IEEE 488.2 11.2.1.2). An interface
+     * with an output queue sets and clears it. */
     typedef size_t(*scpi_write_t)(scpi_t * context, const char * data, size_t len);
     typedef scpi_result_t(*scpi_write_control_t)(scpi_t * context, scpi_ctrl_name_t ctrl, scpi_reg_val_t val);
     typedef int (*scpi_error_callback_t)(scpi_t * context, int_fast16_t error);
