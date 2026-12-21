@@ -478,16 +478,28 @@ static void test_strBaseToUInt64() {
 
 static void test_strDecimalToUInt64() {
     uint64_t val;
+    scpi_bool_t negative;
+    scpi_bool_t overflow;
 
-    CU_ASSERT_EQUAL(strDecimalToUInt64("1.55", 3, &val), 3);
-    CU_ASSERT_EQUAL(val, 2);
-    CU_ASSERT_EQUAL(strDecimalToUInt64("1.25", 3, &val), 3);
-    CU_ASSERT_EQUAL(val, 1);
-    CU_ASSERT_EQUAL(strDecimalToUInt64("2.5e1 V", 7, &val), 5);
-    CU_ASSERT_EQUAL(val, 25);
-    CU_ASSERT_EQUAL(strDecimalToUInt64("0e99999", 7, &val), 7);
-    CU_ASSERT_EQUAL(val, 0);
-    CU_ASSERT_EQUAL(strDecimalToUInt64("V", 1, &val), 0);
+#define TEST_STR_DECIMAL(s, l, r, v, n, o)                                  \
+    do {                                                                    \
+        CU_ASSERT_EQUAL(strDecimalToUInt64(s, l, &val, &negative, &overflow), r); \
+        CU_ASSERT_EQUAL(val, v);                                            \
+        CU_ASSERT_EQUAL(negative, n);                                       \
+        CU_ASSERT_EQUAL(overflow, o);                                       \
+    } while(0)
+
+    TEST_STR_DECIMAL("1.55", 3, 3, 2, FALSE, FALSE);
+    TEST_STR_DECIMAL("1.25", 3, 3, 1, FALSE, FALSE);
+    TEST_STR_DECIMAL("-2.5e1 V", 8, 6, 25, TRUE, FALSE);
+    TEST_STR_DECIMAL("0e99999", 7, 7, 0, FALSE, FALSE);
+    TEST_STR_DECIMAL("V", 1, 0, 0, FALSE, FALSE);
+    TEST_STR_DECIMAL("18446744073709551615", 20, 20, UINT64_C(18446744073709551615), FALSE, FALSE);
+    TEST_STR_DECIMAL("18446744073709551614.5", 22, 22, UINT64_C(18446744073709551615), FALSE, FALSE);
+    TEST_STR_DECIMAL("18446744073709551615.5", 22, 22, 0, FALSE, TRUE);
+    TEST_STR_DECIMAL("18446744073709551616", 20, 20, 0, FALSE, TRUE);
+    TEST_STR_DECIMAL("1e20", 4, 4, 0, FALSE, TRUE);
+    TEST_STR_DECIMAL("1e99999", 7, 7, 0, FALSE, TRUE);
 }
 
 static void test_strToDouble() {

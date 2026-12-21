@@ -387,10 +387,13 @@ size_t strBaseToUInt64(const char * str, size_t len, uint64_t * val, int8_t base
  * Converts decimal numeric string to integer, rounded to nearest, half away from zero
  * @param str   string value
  * @param len   string length
- * @param val   result, negative values in two's complement, modulo 2^64
+ * @param magnitude    absolute value of the result
+ * @param negative     sign of the result
+ * @param overflow     magnitude does not fit to 64 bits
  * @return      number of bytes used in string
  */
-size_t strDecimalToUInt64(const char * str, size_t len, uint64_t * val) {
+size_t strDecimalToUInt64(const char * str, size_t len, uint64_t * magnitude, scpi_bool_t * negative, scpi_bool_t * overflow) {
+    const uint64_t max = (uint64_t) -1;
     double unused;
     size_t end = strToDouble(str, len, &unused);
     size_t i = 0;
@@ -399,12 +402,15 @@ size_t strDecimalToUInt64(const char * str, size_t len, uint64_t * val) {
     long exponent = 0;
     long position = 0;
     uint64_t result = 0;
-    scpi_bool_t negative = FALSE;
     scpi_bool_t exponent_negative = FALSE;
     scpi_bool_t fraction = FALSE;
+    int digit;
+
+    *magnitude = 0;
+    *negative = FALSE;
+    *overflow = FALSE;
 
     if (end == 0) {
-        *val = 0;
         return 0;
     }
 
@@ -412,7 +418,7 @@ size_t strDecimalToUInt64(const char * str, size_t len, uint64_t * val) {
         i++;
     }
     if (i < end && (str[i] == '+' || str[i] == '-')) {
-        negative = str[i] == '-';
+        *negative = str[i] == '-';
         i++;
     }
     first_digit = i;
@@ -448,18 +454,31 @@ size_t strDecimalToUInt64(const char * str, size_t len, uint64_t * val) {
         if (str[i] < '0' || str[i] > '9') {
             break;
         }
+        digit = str[i] - '0';
         if (position < integer_digits) {
-            result = result * 10 + (uint64_t) (str[i] - '0');
-        } else if (str[i] >= '5') {
+            if (result > (max - digit) / 10) {
+                *overflow = TRUE;
+                return end;
+            }
+            result = result * 10 + digit;
+        } else if (digit >= 5) {
+            if (result == max) {
+                *overflow = TRUE;
+                return end;
+            }
             result++;
         }
         position++;
     }
     for (; position < integer_digits && result != 0; position++) {
+        if (result > max / 10) {
+            *overflow = TRUE;
+            return end;
+        }
         result *= 10;
     }
 
-    *val = negative ? 0 - result : result;
+    *magnitude = result;
     return end;
 }
 
