@@ -321,9 +321,30 @@ static void testErrorHandling(void) {
     TEST_ERROR("TEXT? \"PARAM1\", \"PARAM2\"\r\n", "\"PARAM2\"\r\n", TRUE, 0);
     TEST_ERROR("ABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJ"
             "ABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJ"
-            "ABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJ",
+            "ABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJ\r\n",
             "", FALSE, SCPI_ERROR_INPUT_BUFFER_OVERRUN);
     TEST_ERROR("*SRE\r\n", "", FALSE, SCPI_ERROR_MISSING_PARAMETER);
+    {
+        char overrun[300];
+        memset(overrun, 'A', sizeof (overrun));
+        output_buffer_clear();
+        error_buffer_clear();
+        SCPI_Input(&scpi_context, "TEXT? \"", 7);
+        SCPI_Input(&scpi_context, overrun, sizeof (overrun));
+        SCPI_Input(&scpi_context, "\";*IDN?;\"\r\n", 11);
+        CU_ASSERT_STRING_EQUAL("", output_buffer);
+        CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INPUT_BUFFER_OVERRUN);
+        CU_ASSERT_EQUAL(err_buffer_pos, 1);
+
+        memcpy(overrun + sizeof (overrun) - 8, "\n*IDN?\r\n", 8);
+        output_buffer_clear();
+        error_buffer_clear();
+        SCPI_Input(&scpi_context, overrun, sizeof (overrun));
+        CU_ASSERT_STRING_EQUAL("MA,IN,0,VER\r\n", output_buffer);
+        CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INPUT_BUFFER_OVERRUN);
+        CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    }
+    TEST_ERROR("*IDN?\r\n", "MA,IN,0,VER\r\n", TRUE, 0);
     TEST_ERROR("TEST:NEST:A?;XX;B?\r\n", "10;20\r\n", FALSE, SCPI_ERROR_UNDEFINED_HEADER);
 
 

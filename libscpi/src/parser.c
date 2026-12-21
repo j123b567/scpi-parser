@@ -321,19 +321,35 @@ scpi_bool_t SCPI_Input(scpi_t * context, const char * data, int len) {
     int cmdlen = 0;
 
     if (len == 0) {
+        context->input_overrun = FALSE;
         context->buffer.data[context->buffer.position] = 0;
         result = SCPI_Parse(context, context->buffer.data, context->buffer.position);
         context->buffer.position = 0;
     } else {
         int buffer_free;
+        const char * nl;
 
         buffer_free = context->buffer.length - context->buffer.position;
-        if (len > (buffer_free - 1)) {
-            /* Input buffer overrun - invalidate buffer */
-            context->buffer.position = 0;
-            context->buffer.data[context->buffer.position] = 0;
-            SCPI_ErrorPush(context, SCPI_ERROR_INPUT_BUFFER_OVERRUN);
-            return FALSE;
+        while (context->input_overrun || len > (buffer_free - 1)) {
+            if (!context->input_overrun) {
+                /* Input buffer overrun - invalidate buffer */
+                context->buffer.position = 0;
+                context->buffer.data[context->buffer.position] = 0;
+                SCPI_ErrorPush(context, SCPI_ERROR_INPUT_BUFFER_OVERRUN);
+                context->input_overrun = TRUE;
+                buffer_free = context->buffer.length;
+                result = FALSE;
+            }
+            nl = (const char *) memchr(data, '\n', len);
+            if (nl == NULL) {
+                return FALSE;
+            }
+            context->input_overrun = FALSE;
+            len -= nl + 1 - data;
+            data = nl + 1;
+            if (len == 0) {
+                return FALSE;
+            }
         }
         memcpy(&context->buffer.data[context->buffer.position], data, len);
         context->buffer.position += len;
