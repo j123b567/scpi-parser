@@ -97,8 +97,8 @@ int main(int argc, char** argv) {
 
     std::cerr << "SCPI Interactive demo" << std::endl;
     
-    while (1) {
-        char ch = std::cin.get();
+    char ch;
+    while (std::cin.get(ch)) {
         SCPI_Input(&scpi_context, &ch, 1);
     }
 
