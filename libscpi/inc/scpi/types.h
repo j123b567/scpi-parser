@@ -157,6 +157,8 @@ extern "C" {
         scpi_reg_name_t condition;
         scpi_reg_name_t ptfilt;
         scpi_reg_name_t ntfilt;
+        /* The summary is written as a level, so parent_reg must be the Status
+         * Byte or a condition register (IEEE 488.2 11.4.2.1.1) */
         scpi_reg_name_t parent_reg;
         scpi_reg_val_t parent_bit;
     };
