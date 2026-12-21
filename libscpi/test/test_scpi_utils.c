@@ -271,6 +271,18 @@ static void test_scpi_dtostre() {
     }
 
     for (i = 0; i < N; i++) {
+        len = strlen(SCPI_dtostre(val[i], str, strsize, 6, 0));
+        sprintf(ref, "%.6lg", val[i]);
+        CU_ASSERT(len == strlen(ref));
+        CU_ASSERT_STRING_EQUAL(str, ref);
+    }
+
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(0.826607, str, strsize, 6, 0), "0.826607");
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(-0.00650386, str, strsize, 6, 0), "-0.00650386");
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(-1.25e-3, str, strsize, 6, 0), "-0.00125");
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(-1.23456789e-3, str, strsize, 1, 0), "-0.001");
+
+    for (i = 0; i < N; i++) {
         SCPI_dtostre(val[i], ref, strsize, 1, 0);
         CU_ASSERT_STRING_EQUAL(SCPI_dtostre(val[i], str, strsize, 0, 0), ref);
         SCPI_dtostre(val[i], ref, strsize, 17, 0);

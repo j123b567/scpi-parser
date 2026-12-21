@@ -1204,7 +1204,7 @@ char * SCPI_dtostre(double __val, char * __s, size_t __ssize, unsigned char __pr
         decpt--;
     }
 
-    s = &s[__prec];
+    s = &s[strlen(s) - 1];
     while (s[0] == '0') {
         s[0] = 0;
         s--;
