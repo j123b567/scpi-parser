@@ -676,6 +676,8 @@ static void test_matchCommand() {
 
     TEST_MATCH_COMMAND("A?", empty, FALSE);
     CU_ASSERT_EQUAL(matchCommand("A", empty + 1, 0, NULL, 0, 0), FALSE);
+    CU_ASSERT_EQUAL(matchCommand(empty, "A", 1, NULL, 0, 0), FALSE);
+    CU_ASSERT_EQUAL(matchCommand(empty, "A?", 2, NULL, 0, 0), FALSE);
     TEST_MATCH_COMMAND("A", "a", TRUE);
     TEST_MATCH_COMMAND("Ab", "a", TRUE);
     TEST_MATCH_COMMAND("Ab", "ab", TRUE);

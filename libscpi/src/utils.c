@@ -779,7 +779,7 @@ scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int
     size_t cmd_len = SCPIDEFINE_strnlen(cmd, len);
 
     /* both commands are query commands? */
-    if (pattern_ptr[pattern_len - 1] == '?') {
+    if (pattern_len > 0 && pattern_ptr[pattern_len - 1] == '?') {
         if (cmd_len > 0 && cmd_ptr[cmd_len - 1] == '?') {
             cmd_len -= 1;
             pattern_len -= 1;
