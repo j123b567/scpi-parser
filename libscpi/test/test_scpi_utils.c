@@ -281,11 +281,17 @@ static void test_scpi_dtostre() {
     CU_ASSERT_STRING_EQUAL(SCPI_dtostre(-0.00650386, str, strsize, 6, 0), "-0.00650386");
     CU_ASSERT_STRING_EQUAL(SCPI_dtostre(-1.25e-3, str, strsize, 6, 0), "-0.00125");
     CU_ASSERT_STRING_EQUAL(SCPI_dtostre(-1.23456789e-3, str, strsize, 1, 0), "-0.001");
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(9.8e37f, str, strsize, 6, 0), "9.8e+37");
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(9.999996, str, strsize, 6, 0), "10");
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(999999.99, str, strsize, 6, 0), "1e+06");
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(0, str, strsize, 6, 0), "0");
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(4.9406564584124654e-324, str, strsize, 15, 0), "4.94065645841247e-324");
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(1.2345678901234567e300, str, strsize, 17, 0), "1.23456789012346e+300");
 
     for (i = 0; i < N; i++) {
         SCPI_dtostre(val[i], ref, strsize, 1, 0);
         CU_ASSERT_STRING_EQUAL(SCPI_dtostre(val[i], str, strsize, 0, 0), ref);
-        SCPI_dtostre(val[i], ref, strsize, 17, 0);
+        SCPI_dtostre(val[i], ref, strsize, 15, 0);
         CU_ASSERT_STRING_EQUAL(SCPI_dtostre(val[i], str, strsize, 255, 0), ref);
     }
 
@@ -331,6 +337,8 @@ static void test_floatToStr() {
     CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(-FLT_MAX, str, max), str), "-9.9E+37");
     CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(9.9e37f, str, max), str), "9.9E+37");
     CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(8e37f, str, max), str), "8E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(9.8e37f, str, max), str), "9.8E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(9.5e37f, str, max), str), "9.5E+37");
 
 #ifdef INFINITY
     CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(INFINITY, str, max), str), "9.9E+37");

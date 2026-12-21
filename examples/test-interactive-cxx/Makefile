@@ -4,7 +4,7 @@ PROG = test
 SRCS = main.cpp ../common-cxx/scpi-def.cpp
 CPPFLAGS += -I ../../libscpi/inc/
 CXXFLAGS += -Wextra
-LDFLAGS += -lm ../../libscpi/dist/libscpi.a -Wl,--as-needed
+LDFLAGS += ../../libscpi/dist/libscpi.a -lm -Wl,--as-needed
 
 .PHONY: clean all
 

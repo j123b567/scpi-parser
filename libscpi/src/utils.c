@@ -486,6 +486,11 @@ size_t strDecimalToUInt64(const char * str, size_t len, uint64_t * magnitude, sc
     return end;
 }
 
+static const double powers_of_ten[] = {
+    1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
+    1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22
+};
+
 /**
  * Converts string to double (64 bit) representation
  * @param str   string value
@@ -494,10 +499,6 @@ size_t strDecimalToUInt64(const char * str, size_t len, uint64_t * magnitude, sc
  * @return      number of bytes used in string
  */
 size_t strToDouble(const char * str, size_t len, double * val) {
-    static const double powers_of_ten[] = {
-        1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
-        1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22
-    };
     size_t i = 0;
     size_t end;
     size_t digits = 0;
@@ -1170,103 +1171,56 @@ void scpiheap_free(scpi_error_info_heap_t * heap, char * s, scpi_bool_t rollback
 
 #endif
 
-/*
- * Floating point to string conversion routines
- *
- * Copyright (C) 2002 Michael Ringgaard. All rights reserved.
- *
- * Redistribution and use in source and binary forms, with or without
- * modification, are permitted provided that the following conditions
- * are met:
- *
- * 1. Redistributions of source code must retain the above copyright
- *    notice, this list of conditions and the following disclaimer.
- * 2. Redistributions in binary form must reproduce the above copyright
- *    notice, this list of conditions and the following disclaimer in the
- *    documentation and/or other materials provided with the distribution.
- * 3. Neither the name of the project nor the names of its contributors
- *    may be used to endorse or promote products derived from this software
- *    without specific prior written permission.
- *
- * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
- * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
- * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
- * ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE
- * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
- * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
- * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
- * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
- * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
- * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
- * SUCH DAMAGE.
+static double scaleByPowerOfTen(double val, int exponent) {
+    while (exponent > 22) {
+        val *= powers_of_ten[22];
+        exponent -= 22;
+    }
+    while (exponent < -22) {
+        val /= powers_of_ten[22];
+        exponent += 22;
+    }
+    return exponent < 0 ? val / powers_of_ten[-exponent] : val * powers_of_ten[exponent];
+}
+
+/**
+ * Write prec significant digits of non-negative val to buf
+ * @return position of the decimal point relative to the first digit
  */
+static int toDecimalDigits(double val, int prec, char * buf) {
+    uint64_t digits;
+    uint64_t limit = 1;
+    int exponent;
+    int i;
 
-static char *scpi_ecvt(double arg, int ndigits, int *decpt, int *sign, char *buf, size_t bufsize) {
-    int r1, r2;
-    double fi, fj;
-    int w1, w2;
-
-    if (ndigits < 0) ndigits = 0;
-    if (ndigits >= (int) (bufsize - 1)) ndigits = bufsize - 2;
-
-    r2 = 0;
-    *sign = 0;
-    w1 = 0;
-    if (arg < 0) {
-        *sign = 1;
-        arg = -arg;
+    for (i = 0; i < prec; i++) {
+        limit *= 10;
     }
-    frexp(arg, &r1);
-    arg = modf(arg, &fi);
 
-    if (fi != 0) {
-        r1 = r1 * 308 / 1024 - ndigits;
-        w2 = bufsize;
-        while (r1 > 0) {
-            fj = modf(fi / 10, &fi);
-            r2++;
-            r1--;
-        }
-        while (fi != 0) {
-            fj = modf(fi / 10, &fi);
-            buf[--w2] = (int) ((fj + .03) * 10) + '0';
-            r2++;
-        }
-        while (w2 < (int) bufsize) buf[w1++] = buf[w2++];
-    } else if (arg > 0) {
-        while ((fj = arg * 10) < 1) {
-            arg = fj;
-            r2--;
+    if (val == 0) {
+        memset(buf, '0', prec);
+        buf[prec] = '\0';
+        return 0;
+    }
+
+    frexp(val, &exponent);
+    exponent = (int) floor((exponent - 1) * 0.30102999566398120);
+    digits = (uint64_t) (scaleByPowerOfTen(val, prec - 1 - exponent) + 0.5);
+    if (digits >= limit) {
+        exponent++;
+        digits = (uint64_t) (scaleByPowerOfTen(val, prec - 1 - exponent) + 0.5);
+        if (digits >= limit) {
+            digits /= 10;
+            exponent++;
         }
     }
-    w2 = ndigits;
-    *decpt = r2;
-    if (w2 < 0) {
-        buf[0] = '\0';
-        return buf;
+
+    for (i = prec - 1; i >= 0; i--) {
+        buf[i] = (char) ('0' + digits % 10);
+        digits /= 10;
     }
-    while (w1 <= w2 && w1 < (int) bufsize) {
-        arg *= 10;
-        arg = modf(arg, &fj);
-        buf[w1++] = (int) fj + '0';
-    }
-    if (w2 >= (int) bufsize) {
-        buf[bufsize - 1] = '\0';
-        return buf;
-    }
-    w1 = w2;
-    buf[w2] += 5;
-    while (buf[w2] > '9') {
-        buf[w2] = '0';
-        if (w2 > 0) {
-            ++buf[--w2];
-        } else {
-            buf[w2] = '1';
-            (*decpt)++;
-        }
-    }
-    buf[w1] = '\0';
-    return buf;
+    buf[prec] = '\0';
+    return exponent + 1;
 }
 
 #define SCPI_DTOSTRE_BUFFER_SIZE 32
@@ -1280,8 +1234,8 @@ char * SCPI_dtostre(double __val, char * __s, size_t __ssize, unsigned char __pr
 
     if (__prec < 1) {
         __prec = 1;
-    } else if (__prec > 17) {
-        __prec = 17;
+    } else if (__prec > 15) {
+        __prec = 15;
     }
 
     if (sign) {
@@ -1309,7 +1263,7 @@ char * SCPI_dtostre(double __val, char * __s, size_t __ssize, unsigned char __pr
         return __s;
     }
 
-    scpi_ecvt(__val, __prec, &decpt, &sign, s, SCPI_DTOSTRE_BUFFER_SIZE - 1);
+    decpt = toDecimalDigits(__val, __prec, s);
     if (decpt > 1 && decpt <= __prec) {
         memmove(s + decpt + 1, s + decpt, __prec + 1 - decpt);
         s[decpt] = '.';
