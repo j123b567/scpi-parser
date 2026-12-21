@@ -875,7 +875,7 @@ static void test_heap(void) {
     char * ptr3 = scpiheap_strndup(&heap, "ghijklmnop", 10);
     CU_ASSERT_EQUAL(ptr3, NULL);
 
-    scpiheap_free(&heap, ptr1, false);
+    scpiheap_free(&heap, ptr1, FALSE);
 
     char * ptr4 = scpiheap_strndup(&heap, "ghijklmnop", 10);
     CU_ASSERT_NOT_EQUAL(ptr4, NULL);
@@ -888,12 +888,12 @@ static void test_heap(void) {
     CU_ASSERT_STRING_EQUAL(ptr5, "nop");
     CU_ASSERT_EQUAL(memcmp(ptr4, "ghijklm", len1), 0);
 
-    scpiheap_free(&heap, ptr2, false);
+    scpiheap_free(&heap, ptr2, FALSE);
 
     char * ptr6 = scpiheap_strndup(&heap, "abcd", 4);
     CU_ASSERT_STRING_EQUAL(ptr6, "abcd");
 
-    scpiheap_free(&heap, ptr6, true);
+    scpiheap_free(&heap, ptr6, TRUE);
 
     char * ptr7 = scpiheap_strndup(&heap, "123456789", 9);
     CU_ASSERT_EQUAL(ptr7, NULL);
@@ -901,8 +901,8 @@ static void test_heap(void) {
     char * ptr8 = scpiheap_strndup(&heap, "123456789", 4);
     CU_ASSERT_STRING_EQUAL(ptr8, "1234");
 
-    scpiheap_free(&heap, ptr4, false);
-    scpiheap_free(&heap, ptr8, false);
+    scpiheap_free(&heap, ptr4, FALSE);
+    scpiheap_free(&heap, ptr8, FALSE);
     CU_ASSERT_EQUAL(heap.count, heap.size);
 
     {
@@ -912,14 +912,14 @@ static void test_heap(void) {
         ptr1 = scpiheap_strndup(&heap, src, 6);
         ptr2 = scpiheap_strndup(&heap, src, 8);
         CU_ASSERT_STRING_EQUAL(ptr2, "abcdefgh");
-        scpiheap_free(&heap, ptr1, false);
-        scpiheap_free(&heap, ptr2, false);
+        scpiheap_free(&heap, ptr1, FALSE);
+        scpiheap_free(&heap, ptr2, FALSE);
         CU_ASSERT_EQUAL(heap.count, heap.size);
 
         scpiheap_init(&heap, error_info_heap, ERROR_INFO_HEAP_LENGTH);
         ptr1 = scpiheap_strndup(&heap, src, 8);
         ptr2 = scpiheap_strndup(&heap, src, 4);
-        scpiheap_free(&heap, ptr1, false);
+        scpiheap_free(&heap, ptr1, FALSE);
         ptr3 = scpiheap_strndup(&heap, src, 8);
         CU_ASSERT_EQUAL(scpiheap_get_parts(&heap, ptr3, &len1, &ptr5, &len2), TRUE);
         CU_ASSERT_EQUAL(len1, 2);

@@ -1585,6 +1585,17 @@ static void testNumberToStr(void) {
     TEST_SCPI_NumberToStr_limited(TRUE, SCPI_NUM_DEF, SCPI_UNIT_NONE, "DEFault", 9);
 }
 
+static void testErrorQueueZeroSize(void) {
+    scpi_t context;
+    char buffer[16];
+    scpi_error_t queue[1];
+
+    SCPI_Init(&context, scpi_commands, &scpi_interface, scpi_units_def,
+            "MA", "IN", NULL, "VER", buffer, sizeof (buffer), queue, 0);
+    SCPI_ErrorPushEx(&context, SCPI_ERROR_UNDEFINED_HEADER, "info", 4);
+    CU_ASSERT_EQUAL(SCPI_ErrorCount(&context), 0);
+}
+
 static void testErrorQueue(void) {
     scpi_error_t val;
     SCPI_ErrorClear(&scpi_context);
@@ -1794,6 +1805,7 @@ int main() {
             || (NULL == CU_add_test(pSuite, "SCPI_ParamArray", testParamArray))
             || (NULL == CU_add_test(pSuite, "SCPI_NumberToStr", testNumberToStr))
             || (NULL == CU_add_test(pSuite, "SCPI_ErrorQueue", testErrorQueue))
+            || (NULL == CU_add_test(pSuite, "SCPI_ErrorQueue zero size", testErrorQueueZeroSize))
             || (NULL == CU_add_test(pSuite, "Incomplete arbitrary parameter", testIncompleteArbitraryParameter))
             || (NULL == CU_add_test(pSuite, "Incomplete text parameter", testIncompleteTextParameter))
             ) {

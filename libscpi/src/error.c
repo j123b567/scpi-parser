@@ -91,7 +91,7 @@ void SCPI_ErrorClear(scpi_t * context) {
 #if USE_DEVICE_DEPENDENT_ERROR_INFORMATION
     scpi_error_t error;
     while (fifo_remove(&context->error_queue, &error)) {
-        SCPIDEFINE_free(&context->error_info_heap, error.device_dependent_info, false);
+        SCPIDEFINE_free(&context->error_info_heap, error.device_dependent_info, FALSE);
     }
 #endif
     fifo_clear(&context->error_queue);
@@ -139,9 +139,10 @@ static scpi_bool_t SCPI_ErrorAddInternal(scpi_t * context, int16_t err, char * i
     }
     SCPI_ERROR_SETVAL(&error_value, err, info_ptr);
     if (!fifo_add(&context->error_queue, &error_value)) {
-        SCPIDEFINE_free(&context->error_info_heap, error_value.device_dependent_info, true);
-        fifo_remove_last(&context->error_queue, &error_value);
-        SCPIDEFINE_free(&context->error_info_heap, error_value.device_dependent_info, true);
+        SCPIDEFINE_free(&context->error_info_heap, error_value.device_dependent_info, TRUE);
+        if (fifo_remove_last(&context->error_queue, &error_value)) {
+            SCPIDEFINE_free(&context->error_info_heap, error_value.device_dependent_info, TRUE);
+        }
         SCPI_ERROR_SETVAL(&error_value, SCPI_ERROR_QUEUE_OVERFLOW, NULL);
         fifo_add(&context->error_queue, &error_value);
         return FALSE;

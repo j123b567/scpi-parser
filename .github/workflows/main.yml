@@ -39,6 +39,11 @@ jobs:
         CFLAGS: -std=c89
       run: make clean all test
 
+    - name: gcc-c89-nomalloc
+      env:
+        CFLAGS: -std=c89 -DUSE_MEMORY_ALLOCATION_FREE=0
+      run: make clean all test
+
     - name: gcc-c90
       env:
         CFLAGS: -std=c90

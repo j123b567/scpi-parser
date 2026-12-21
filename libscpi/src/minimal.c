@@ -83,7 +83,7 @@ scpi_result_t SCPI_SystemErrorNextQ(scpi_t * context) {
     SCPI_ErrorPop(context, &error);
     SCPI_ResultError(context, &error);
 #if USE_DEVICE_DEPENDENT_ERROR_INFORMATION
-    SCPIDEFINE_free(&context->error_info_heap, error.device_dependent_info, false);
+    SCPIDEFINE_free(&context->error_info_heap, error.device_dependent_info, FALSE);
 #endif
     return SCPI_RES_OK;
 }
