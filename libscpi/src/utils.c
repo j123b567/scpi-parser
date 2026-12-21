@@ -47,7 +47,7 @@
 
 #if HAVE_STRNCASECMP
 #include <strings.h>
-#endif // HAVE_STRNCASECMP
+#endif
 
 static size_t patternSeparatorShortPos(const char * pattern, size_t len);
 static size_t patternSeparatorPos(const char * pattern, size_t len);
