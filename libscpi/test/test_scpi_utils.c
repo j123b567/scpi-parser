@@ -271,6 +271,13 @@ static void test_scpi_dtostre() {
     }
 
     for (i = 0; i < N; i++) {
+        SCPI_dtostre(val[i], ref, strsize, 1, 0);
+        CU_ASSERT_STRING_EQUAL(SCPI_dtostre(val[i], str, strsize, 0, 0), ref);
+        SCPI_dtostre(val[i], ref, strsize, 17, 0);
+        CU_ASSERT_STRING_EQUAL(SCPI_dtostre(val[i], str, strsize, 255, 0), ref);
+    }
+
+    for (i = 0; i < N; i++) {
         len = strlen(SCPI_dtostre(val[i], str, 12, 15, 0));
         snprintf(ref, 12, "%.15lg", val[i]);
         CU_ASSERT(len == strlen(ref));

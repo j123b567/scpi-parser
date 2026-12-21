@@ -1155,6 +1155,13 @@ char * SCPI_dtostre(double __val, char * __s, size_t __ssize, unsigned char __pr
     int sign = SCPIDEFINE_signbit(__val);
     char * s = buffer;
     int decpt;
+
+    if (__prec < 1) {
+        __prec = 1;
+    } else if (__prec > 17) {
+        __prec = 17;
+    }
+
     if (sign) {
         __val = -__val;
         s[0] = '-';
