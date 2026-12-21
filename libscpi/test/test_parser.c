@@ -349,6 +349,7 @@ static void testErrorHandling(void) {
     CU_ASSERT_STRING_EQUAL("8" SCPI_LINE_ENDING, output_buffer);
     TEST_ERROR("*ESE?\xa0\r\n", "", FALSE, SCPI_ERROR_INVALID_CHARACTER);
     CU_ASSERT_FALSE(SCPI_Input(&scpi_context, "*ESE 1\n", -1));
+    CU_ASSERT_FALSE(SCPI_Input(NULL, "*ESE 1\n", 7));
     TEST_ERROR("*ESE?\n", "0" SCPI_LINE_ENDING, TRUE, 0);
     TEST_ERROR("*ESE\r2\r;*ESE?\r\r\n", "2" SCPI_LINE_ENDING, TRUE, 0);
     TEST_ERROR("*ESE 0\r*ESE?\n", "", FALSE, SCPI_ERROR_INVALID_CHARACTER);

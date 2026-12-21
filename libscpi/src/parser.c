@@ -325,7 +325,7 @@ scpi_bool_t SCPI_Input(scpi_t * context, const char * data, int len) {
     size_t totcmdlen = 0;
     int cmdlen = 0;
 
-    if (len < 0) {
+    if (context == NULL || len < 0) {
         return FALSE;
     }
 
