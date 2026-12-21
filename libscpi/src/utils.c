@@ -245,6 +245,25 @@ size_t SCPI_UInt64ToStrBase(uint64_t val, char * str, size_t len, int8_t base) {
     return UInt64ToStrBaseSign(val, str, len, base, FALSE);
 }
 
+/* SCPI-99 7.2.1.4, 7.2.1.5 */
+static scpi_bool_t nonFiniteToStr(double val, char * str, size_t len) {
+    const char * text;
+
+    if (SCPIDEFINE_isnan(val)) {
+        text = "9.91E+37";
+    } else if (!SCPIDEFINE_isfinite(val)) {
+        text = val > 0 ? "9.9E+37" : "-9.9E+37";
+    } else {
+        return FALSE;
+    }
+
+    if (len > 0) {
+        strncpy(str, text, len);
+        str[len - 1] = '\0';
+    }
+    return TRUE;
+}
+
 /**
  * Converts float (32 bit) value to string
  * @param val   long value
@@ -253,7 +272,9 @@ size_t SCPI_UInt64ToStrBase(uint64_t val, char * str, size_t len, int8_t base) {
  * @return number of bytes written to str (without '\0')
  */
 size_t SCPI_FloatToStr(float val, char * str, size_t len) {
-    SCPIDEFINE_floatToStr(val, str, len);
+    if (!nonFiniteToStr(val, str, len)) {
+        SCPIDEFINE_floatToStr(val, str, len);
+    }
     return strlen(str);
 }
 
@@ -265,7 +286,9 @@ size_t SCPI_FloatToStr(float val, char * str, size_t len) {
  * @return number of bytes written to str (without '\0')
  */
 size_t SCPI_DoubleToStr(double val, char * str, size_t len) {
-    SCPIDEFINE_doubleToStr(val, str, len);
+    if (!nonFiniteToStr(val, str, len)) {
+        SCPIDEFINE_doubleToStr(val, str, len);
+    }
     return strlen(str);
 }
 

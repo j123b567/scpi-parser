@@ -326,6 +326,14 @@ static void test_floatToStr() {
         CU_ASSERT(len == strlen(ref));
         CU_ASSERT_STRING_EQUAL(str, ref);
     }
+
+#ifdef INFINITY
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(INFINITY, str, max), str), "9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(-INFINITY, str, max), str), "-9.9E+37");
+#endif
+#ifdef NAN
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(NAN, str, max), str), "9.91E+37");
+#endif
 }
 
 static void test_doubleToStr() {
@@ -343,6 +351,14 @@ static void test_doubleToStr() {
         CU_ASSERT(len == strlen(ref));
         CU_ASSERT_STRING_EQUAL(str, ref);
     }
+
+#ifdef INFINITY
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(INFINITY, str, max), str), "9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(-INFINITY, str, max), str), "-9.9E+37");
+#endif
+#ifdef NAN
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(NAN, str, max), str), "9.91E+37");
+#endif
 }
 
 static void test_strBaseToInt32() {
