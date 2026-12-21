@@ -246,13 +246,15 @@ size_t SCPI_UInt64ToStrBase(uint64_t val, char * str, size_t len, int8_t base) {
 }
 
 /* SCPI-99 7.2.1.4, 7.2.1.5 */
-static scpi_bool_t nonFiniteToStr(double val, char * str, size_t len) {
+static scpi_bool_t outOfRangeToStr(double val, char * str, size_t len) {
     const char * text;
 
     if (SCPIDEFINE_isnan(val)) {
         text = "9.91E+37";
-    } else if (!SCPIDEFINE_isfinite(val)) {
-        text = val > 0 ? "9.9E+37" : "-9.9E+37";
+    } else if (val >= 9.9e37) {
+        text = "9.9E+37";
+    } else if (val <= -9.9e37) {
+        text = "-9.9E+37";
     } else {
         return FALSE;
     }
@@ -265,28 +267,30 @@ static scpi_bool_t nonFiniteToStr(double val, char * str, size_t len) {
 }
 
 /**
- * Converts float (32 bit) value to string
- * @param val   long value
+ * Converts float (32 bit) value to string, limited to SCPI range
+ * (NaN as 9.91E+37, values beyond +/-9.9E+37 as +/-9.9E+37)
+ * @param val   float value
  * @param str   converted textual representation
  * @param len   string buffer length
  * @return number of bytes written to str (without '\0')
  */
 size_t SCPI_FloatToStr(float val, char * str, size_t len) {
-    if (!nonFiniteToStr(val, str, len)) {
+    if (!outOfRangeToStr(val, str, len)) {
         SCPIDEFINE_floatToStr(val, str, len);
     }
     return strlen(str);
 }
 
 /**
- * Converts double (64 bit) value to string
+ * Converts double (64 bit) value to string, limited to SCPI range
+ * (NaN as 9.91E+37, values beyond +/-9.9E+37 as +/-9.9E+37)
  * @param val   double value
  * @param str   converted textual representation
  * @param len   string buffer length
  * @return number of bytes written to str (without '\0')
  */
 size_t SCPI_DoubleToStr(double val, char * str, size_t len) {
-    if (!nonFiniteToStr(val, str, len)) {
+    if (!outOfRangeToStr(val, str, len)) {
         SCPIDEFINE_doubleToStr(val, str, len);
     }
     return strlen(str);

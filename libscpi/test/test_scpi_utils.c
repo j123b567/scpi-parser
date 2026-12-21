@@ -327,6 +327,11 @@ static void test_floatToStr() {
         CU_ASSERT_STRING_EQUAL(str, ref);
     }
 
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(FLT_MAX, str, max), str), "9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(-FLT_MAX, str, max), str), "-9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(9.9e37f, str, max), str), "9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(8e37f, str, max), str), "8E+37");
+
 #ifdef INFINITY
     CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(INFINITY, str, max), str), "9.9E+37");
     CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(-INFINITY, str, max), str), "-9.9E+37");
@@ -351,6 +356,13 @@ static void test_doubleToStr() {
         CU_ASSERT(len == strlen(ref));
         CU_ASSERT_STRING_EQUAL(str, ref);
     }
+
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(DBL_MAX, str, max), str), "9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(-DBL_MAX, str, max), str), "-9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(1e38, str, max), str), "9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(9.9e37, str, max), str), "9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(-9.9e37, str, max), str), "-9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(9.89e37, str, max), str), "9.89E+37");
 
 #ifdef INFINITY
     CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(INFINITY, str, max), str), "9.9E+37");
