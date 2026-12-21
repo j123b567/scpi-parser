@@ -37,6 +37,7 @@
 
 #include "scpi/parser.h"
 #include "scpi/ieee488.h"
+#include "scpi/minimal.h"
 #include "scpi/error.h"
 #include "scpi/constants.h"
 
@@ -249,6 +250,36 @@ void SCPI_RegSet(scpi_t * context, scpi_reg_name_t name, scpi_reg_val_t val) {
                 return;
         }
     } while ((register_type == SCPI_REG_CLASS_COND) || (register_group.parent_reg != SCPI_REG_NONE));
+}
+
+/**
+ * STATus:PRESet
+ * @param context
+ * @return
+ */
+scpi_result_t SCPI_StatusPreset(scpi_t * context) {
+    int group;
+
+    /* SCPI-99 Vol.2 20.2 */
+    SCPI_RegSet(context, SCPI_REG_QUESE, 0);
+    SCPI_RegSet(context, SCPI_REG_OPERE, 0);
+
+    /* SCPI-99 Vol.2 20.2: device-dependent groups, positive transitions
+     * by default, an application can set other filters afterwards */
+    for (group = SCPI_REG_GROUP_QUES + 1; group < SCPI_REG_GROUP_COUNT; group++) {
+        const scpi_reg_group_info_t * info = &scpi_reg_group_details[group];
+        if (info->ptfilt != SCPI_REG_NONE) {
+            SCPI_RegSet(context, info->ptfilt, 0x7FFF);
+        }
+        if (info->ntfilt != SCPI_REG_NONE) {
+            SCPI_RegSet(context, info->ntfilt, 0);
+        }
+        if (info->enable != SCPI_REG_NONE) {
+            SCPI_RegSet(context, info->enable, 0x7FFF);
+        }
+    }
+
+    return SCPI_RES_OK;
 }
 
 /**

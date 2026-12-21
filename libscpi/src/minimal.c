@@ -210,15 +210,3 @@ scpi_result_t SCPI_StatusOperationEnable(scpi_t * context) {
     }
     return SCPI_RES_OK;
 }
-
-/**
- * STATus:PRESet
- * @param context
- * @return
- */
-scpi_result_t SCPI_StatusPreset(scpi_t * context) {
-    /* SCPI-99 Vol.2 20.2 */
-    SCPI_RegSet(context, SCPI_REG_QUESE, 0);
-    SCPI_RegSet(context, SCPI_REG_OPERE, 0);
-    return SCPI_RES_OK;
-}
