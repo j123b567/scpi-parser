@@ -74,6 +74,11 @@ jobs:
         CFLAGS: -std=gnu99
       run: make clean all test
 
+    - name: gcc-custom-registers
+      env:
+        CFLAGS: -DSCPI_USER_CONFIG -Itest/custom_registers
+      run: make -C libscpi clean test
+
   fuzz:
     runs-on: ubuntu-latest
     steps:
