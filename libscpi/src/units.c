@@ -447,9 +447,10 @@ scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special
 
             /* convert string to special number type */
             result = SCPI_ParamToChoice(context, &token, special, &tag);
-
-            value->special = TRUE;
-            value->content.tag = tag;
+            if (result) {
+                value->special = TRUE;
+                value->content.tag = tag;
+            }
 
             break;
         default:

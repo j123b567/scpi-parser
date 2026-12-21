@@ -1361,6 +1361,17 @@ static void testChannelList(void) {
 }
 
 static void testParamNumber(void) {
+    {
+        scpi_number_t value;
+        SCPI_CoreCls(&scpi_context);
+        scpi_context.input_count = 0;
+        scpi_context.param_list.lex_state.buffer = "MAX";
+        scpi_context.param_list.lex_state.len = 3;
+        scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;
+        CU_ASSERT_FALSE(SCPI_ParamNumber(&scpi_context, NULL, &value, TRUE));
+        CU_ASSERT_FALSE(value.special);
+        SCPI_ErrorClear(&scpi_context);
+    }
     TEST_ParamNumber("1", TRUE, FALSE, SCPI_NUM_NUMBER, 1, SCPI_UNIT_NONE, 10, TRUE, 0);
     TEST_ParamNumber("#Q20", TRUE, FALSE, SCPI_NUM_NUMBER, 16, SCPI_UNIT_NONE, 8, TRUE, 0);
     TEST_ParamNumber("#H20", TRUE, FALSE, SCPI_NUM_NUMBER, 32, SCPI_UNIT_NONE, 16, TRUE, 0);
