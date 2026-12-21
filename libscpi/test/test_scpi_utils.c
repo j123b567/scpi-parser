@@ -916,6 +916,9 @@ static void test_heap(void) {
     CU_ASSERT_EQUAL(heap.data, error_info_heap);
     CU_ASSERT_EQUAL(heap.count, heap.size);
 
+    CU_ASSERT_PTR_NULL(scpiheap_strndup(&heap, "abcd", 0));
+    CU_ASSERT_EQUAL(heap.count, heap.size);
+
     char * ptr1 = scpiheap_strndup(&heap, "abcd", 4);
     CU_ASSERT_STRING_EQUAL(ptr1, "abcd");
 

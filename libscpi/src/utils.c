@@ -1058,7 +1058,7 @@ char * scpiheap_strndup(scpi_error_info_heap_t * heap, const char *s, size_t n) 
         return NULL;
     }
 
-    if (*s == '\0') {
+    if (*s == '\0' || n == 0) {
         return NULL;
     }
 
