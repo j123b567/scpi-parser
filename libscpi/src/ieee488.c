@@ -376,7 +376,8 @@ scpi_result_t SCPI_CoreRst(scpi_t * context) {
 scpi_result_t SCPI_CoreSre(scpi_t * context) {
     int32_t new_SRE;
     if (SCPI_ParamInt32(context, &new_SRE, TRUE)) {
-        SCPI_RegSet(context, SCPI_REG_SRE, (scpi_reg_val_t) new_SRE);
+        /* IEEE 488.2 10.34.3 */
+        SCPI_RegSet(context, SCPI_REG_SRE, (scpi_reg_val_t) (new_SRE & ~STB_SRQ));
         return SCPI_RES_OK;
     }
     return SCPI_RES_ERR;

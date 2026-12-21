@@ -458,7 +458,7 @@ static void testIEEE4882(void) {
     TEST_IEEE4882("*OPC?\r\n", "1\r\n");
 
     TEST_IEEE4882("*SRE #HFF\r\n", "");
-    TEST_IEEE4882("*SRE?\r\n", "255\r\n");
+    TEST_IEEE4882("*SRE?\r\n", "191\r\n");
     TEST_IEEE4882("*STB?\r\n", "0\r\n");
     TEST_IEEE4882("*ESR?\r\n", "1\r\n");
 
