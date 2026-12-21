@@ -34,6 +34,7 @@
  *
  */
 
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,11 +54,13 @@
 size_t SCPI_Write(scpi_t * context, const char * data, size_t len) {
     if (context->user_context != NULL) {
         int fd = *(int *) (context->user_context);
+        ssize_t written;
 
         int state = 1;
         setsockopt(fd, IPPROTO_TCP, TCP_CORK, &state, sizeof(state));
 
-        return write(fd, data, len);
+        written = write(fd, data, len);
+        return written < 0 ? 0 : (size_t) written;
     }
     return 0;
 }
@@ -197,6 +200,8 @@ int main(int argc, char** argv) {
             SCPI_IDN1, SCPI_IDN2, SCPI_IDN3, SCPI_IDN4,
             scpi_input_buffer, SCPI_INPUT_BUFFER_LENGTH,
             scpi_error_queue_data, SCPI_ERROR_QUEUE_SIZE);
+
+    signal(SIGPIPE, SIG_IGN);
 
     listenfd = createServer(5025);
 
