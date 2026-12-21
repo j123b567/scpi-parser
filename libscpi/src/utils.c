@@ -953,14 +953,17 @@ char * scpiheap_strndup(scpi_error_info_heap_t * heap, const char *s, size_t n) 
     size_t rem = heap->size - (&heap->data[heap->wr] - heap->data);
 
     if (len >= rem) {
-        memcpy(&heap->data[heap->wr], s, rem);
+        size_t part = len - 1 < rem ? len - 1 : rem;
+        memcpy(&heap->data[heap->wr], s, part);
         len = len - rem;
-        ptrs += rem;
+        ptrs += part;
         heap->wr = 0;
         heap->count -= rem;
     }
 
-    memcpy(&heap->data[heap->wr], ptrs, len);
+    if (len > 0) {
+        memcpy(&heap->data[heap->wr], ptrs, len - 1);
+    }
     heap->wr += len;
     heap->count -= len;
 

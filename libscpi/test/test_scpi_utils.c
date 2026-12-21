@@ -886,6 +886,28 @@ static void test_heap(void) {
     scpiheap_free(&heap, ptr8, false);
     CU_ASSERT_EQUAL(heap.count, heap.size);
 
+    {
+        const char src[8] = {'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'};
+
+        scpiheap_init(&heap, error_info_heap, ERROR_INFO_HEAP_LENGTH);
+        ptr1 = scpiheap_strndup(&heap, src, 6);
+        ptr2 = scpiheap_strndup(&heap, src, 8);
+        CU_ASSERT_STRING_EQUAL(ptr2, "abcdefgh");
+        scpiheap_free(&heap, ptr1, false);
+        scpiheap_free(&heap, ptr2, false);
+        CU_ASSERT_EQUAL(heap.count, heap.size);
+
+        scpiheap_init(&heap, error_info_heap, ERROR_INFO_HEAP_LENGTH);
+        ptr1 = scpiheap_strndup(&heap, src, 8);
+        ptr2 = scpiheap_strndup(&heap, src, 4);
+        scpiheap_free(&heap, ptr1, false);
+        ptr3 = scpiheap_strndup(&heap, src, 8);
+        CU_ASSERT_EQUAL(scpiheap_get_parts(&heap, ptr3, &len1, &ptr5, &len2), TRUE);
+        CU_ASSERT_EQUAL(len1, 2);
+        CU_ASSERT_EQUAL(len2, 6);
+        CU_ASSERT_EQUAL(memcmp(ptr3, "ab", len1), 0);
+        CU_ASSERT_STRING_EQUAL(ptr5, "cdefgh");
+    }
 }
 #endif
 
