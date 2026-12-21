@@ -54,7 +54,9 @@ extern "C" {
 #define LINE_ENDING_CRLF        "\r\n"  /*   use <CR><LF> carriage return + line feed as termination charcters */
 
 /* IEEE 488.2 8.5.2: response message terminator is NL.
- * LINE_ENDING_CRLF is kept for compatibility with older versions. */
+ * LINE_ENDING_CRLF is kept for compatibility with older versions.
+ * It has no effect on input: the program message terminator is NL, a CR is
+ * white space (7.4.1.2, 7.5.2), so CR LF is accepted, but not a lone CR. */
 #ifndef SCPI_LINE_ENDING
 #define SCPI_LINE_ENDING        LINE_ENDING_LF
 #endif

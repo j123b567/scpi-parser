@@ -655,9 +655,9 @@ scpi_bool_t compareStrAndNum(const char * str1, size_t len1, const char * str2, 
     return result;
 }
 
-/* IEEE 488.2 7.4.1.2, except CR which is accepted as a message terminator */
+/* IEEE 488.2 7.4.1.2 */
 scpi_bool_t isWhiteSpace(int c) {
-    return (c >= 0 && c <= 0x20 && c != '\n' && c != '\r') ? TRUE : FALSE;
+    return (c >= 0 && c <= 0x20 && c != '\n') ? TRUE : FALSE;
 }
 
 /**

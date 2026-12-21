@@ -169,6 +169,10 @@ static int isE(int c) {
 static int skipWs(lex_state_t * state) {
     int someSpace = 0;
     while (!iseos(state) && isws(state->pos[0])) {
+        /* CR LF is kept as program message terminator */
+        if (state->pos[0] == '\r' && state->pos + 1 < state->buffer + state->len && state->pos[1] == '\n') {
+            break;
+        }
         state->pos++;
         someSpace++;
     }
@@ -916,7 +920,9 @@ int scpiLex_SpecificCharacter(lex_state_t * state, scpi_token_t * token, char ch
 int scpiLex_NewLine(lex_state_t * state, scpi_token_t * token) {
     token->ptr = state->pos;
 
-    skipChr(state, '\r');
+    if (state->pos + 1 < state->buffer + state->len && state->pos[1] == '\n') {
+        skipChr(state, '\r');
+    }
     skipChr(state, '\n');
 
     token->len = state->pos - token->ptr;

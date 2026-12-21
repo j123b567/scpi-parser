@@ -348,7 +348,11 @@ static void testErrorHandling(void) {
     CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE 8\0;*ESE?;*ESE 0\r\n", 22));
     CU_ASSERT_STRING_EQUAL("8" SCPI_LINE_ENDING, output_buffer);
     TEST_ERROR("*ESE?\xa0\r\n", "", FALSE, SCPI_ERROR_INVALID_CHARACTER);
-    TEST_ERROR("*ESE 2\r*ESE?\r*ESE 0\r", "2" SCPI_LINE_ENDING, TRUE, 0);
+    TEST_ERROR("*ESE\r2\r;*ESE?\r\r\n", "2" SCPI_LINE_ENDING, TRUE, 0);
+    TEST_ERROR("*ESE 0\r*ESE?\n", "", FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE 0\n", "", TRUE, 0);
+    SCPI_Input(&scpi_context, "*ESE 4;*ESE?\r", 13);
+    TEST_ERROR("\n*ESE 0\n", "4" SCPI_LINE_ENDING, TRUE, 0);
     SCPI_Input(&scpi_context, "%% abc", 6);
     SCPI_Input(&scpi_context, " def", 4);
     TEST_ERROR(";*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
@@ -1881,7 +1885,7 @@ static void testErrorQueue(void) {
 
 #define TEST_INCOMPLETE_ARB(_val, _part_len) do {\
     double val = _val;\
-    char command_text[] = "SAMple #18[DOUBLE]\r";\
+    char command_text[] = "SAMple #18[DOUBLE]\n";\
     char * command = command_text;\
     size_t command_len = strlen(command);\
     memcpy(command + 10, &val, sizeof(val));\
@@ -1961,7 +1965,7 @@ static void testIncompleteArbitraryParameter(void) {
 }
 
 #define TEST_INCOMPLETE_TEXT(_text, _part_len) do {\
-    char command_text[] = "TEXT? \"\", \"" _text "\"\r";\
+    char command_text[] = "TEXT? \"\", \"" _text "\"\n";\
     char * command = command_text;\
     size_t command_len = strlen(command);\
     output_buffer_clear();\
