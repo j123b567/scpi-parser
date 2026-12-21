@@ -281,7 +281,7 @@ const scpi_choice_def_t scpi_special_numbers_def[] = {
     {/* name */ "DOWN", /* type */ SCPI_NUM_DOWN},
     {/* name */ "NAN", /* type */ SCPI_NUM_NAN},
     {/* name */ "INFinity", /* type */ SCPI_NUM_INF},
-    {/* name */ "NINF", /* type */ SCPI_NUM_NINF},
+    {/* name */ "NINFinity", /* type */ SCPI_NUM_NINF},
     {/* name */ "AUTO", /* type */ SCPI_NUM_AUTO},
     SCPI_CHOICE_LIST_END,
 };
