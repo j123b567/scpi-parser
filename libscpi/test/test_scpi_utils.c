@@ -472,6 +472,10 @@ static void test_strToDouble() {
 
     TEST_STR_TO_DOUBLE("-1.2", 4, -1.2);
     TEST_STR_TO_DOUBLE("1e5V", 3, 1e5);
+    TEST_STR_TO_DOUBLE("1 E3", 4, 1000.0);
+    TEST_STR_TO_DOUBLE("1E 3", 4, 1000.0);
+    TEST_STR_TO_DOUBLE("1.5 e -3", 8, 0.0015);
+    TEST_STR_TO_DOUBLE("1 V", 1, 1.0);
     TEST_STR_TO_DOUBLE("1E+", 1, 1.0);
     TEST_STR_TO_DOUBLE(".", 0, 0.0);
     TEST_STR_TO_DOUBLE(".5", 2, 0.5);

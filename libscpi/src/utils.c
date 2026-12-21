@@ -420,8 +420,10 @@ size_t strToDouble(const char * str, size_t len, double * val) {
     }
     end = i;
 
+    i += skipWhitespace(str + i, len - i);
     if (i < len && (str[i] == 'e' || str[i] == 'E')) {
         i++;
+        i += skipWhitespace(str + i, len - i);
         if (i < len && (str[i] == '+' || str[i] == '-')) {
             exponent_negative = str[i] == '-';
             i++;
