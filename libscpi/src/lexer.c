@@ -717,7 +717,7 @@ static int isNonzeroDigit(int c) {
  */
 int scpiLex_ArbitraryBlockProgramData(lex_state_t * state, scpi_token_t * token) {
     int i;
-    int arbitraryBlockLength = 0;
+    long arbitraryBlockLength = 0;
     const char * ptr = state->pos;
     int validData = -1;
     token->ptr = state->pos;
@@ -739,10 +739,10 @@ int scpiLex_ArbitraryBlockProgramData(lex_state_t * state, scpi_token_t * token)
             }
 
             if (i == 0) {
-                state->pos += arbitraryBlockLength;
-                if ((state->buffer + state->len) >= (state->pos)) {
-                    token->ptr = state->pos - arbitraryBlockLength;
-                    token->len = arbitraryBlockLength;
+                if ((state->buffer + state->len - state->pos) >= arbitraryBlockLength) {
+                    token->ptr = state->pos;
+                    token->len = (int) arbitraryBlockLength;
+                    state->pos += arbitraryBlockLength;
                     validData = 1;
                 } else {
                     validData = 0;
