@@ -686,6 +686,10 @@ static void testSCPI_ParamInt32(void) {
     TEST_ParamInt32("#B101010", TRUE, 42, TRUE, 0);
     TEST_ParamInt32("#H101010", TRUE, 1052688, TRUE, 0);
     TEST_ParamInt32("#Q10", TRUE, 8, TRUE, 0);
+    TEST_ParamInt32("#HFFFFFFFF", TRUE, -1, TRUE, 0);
+    TEST_ParamInt32("#H100000000", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_ParamInt32("#Q40000000000", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_ParamInt32("#B100000000000000000000000000000000", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
 
     TEST_ParamInt32("", TRUE, 0, FALSE, SCPI_ERROR_MISSING_PARAMETER); /* missing parameter */
     TEST_ParamInt32("abcd", TRUE, 0, FALSE, SCPI_ERROR_DATA_TYPE_ERROR); /* Data type error */
@@ -738,6 +742,10 @@ static void testSCPI_ParamUInt32(void) {
     TEST_ParamUInt32("#B101010", TRUE, 42, TRUE, 0);
     TEST_ParamUInt32("#H101010", TRUE, 1052688, TRUE, 0);
     TEST_ParamUInt32("#Q10", TRUE, 8, TRUE, 0);
+    TEST_ParamUInt32("#H0FFFFFFFF", TRUE, 0xFFFFFFFFUL, TRUE, 0);
+    TEST_ParamUInt32("#Hffffffff", TRUE, 0xFFFFFFFFUL, TRUE, 0);
+    TEST_ParamUInt32("#Q37777777777", TRUE, 0xFFFFFFFFUL, TRUE, 0);
+    TEST_ParamUInt32("#H1FFFFFFFF", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
 
     TEST_ParamUInt32("", TRUE, 0, FALSE, SCPI_ERROR_MISSING_PARAMETER); /* missing parameter */
     TEST_ParamUInt32("abcd", TRUE, 0, FALSE, SCPI_ERROR_DATA_TYPE_ERROR); /* Data type error */
@@ -794,6 +802,8 @@ static void testSCPI_ParamInt64(void) {
     TEST_ParamInt64("#B101010", TRUE, 42, TRUE, 0);
     TEST_ParamInt64("#H101010", TRUE, 1052688, TRUE, 0);
     TEST_ParamInt64("#Q10", TRUE, 8, TRUE, 0);
+    TEST_ParamInt64("#HFFFFFFFFFFFFFFFF", TRUE, -1, TRUE, 0);
+    TEST_ParamInt64("#H10000000000000000", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
 
     TEST_ParamInt64("", TRUE, 0, FALSE, SCPI_ERROR_MISSING_PARAMETER); /* missing parameter */
     TEST_ParamInt64("abcd", TRUE, 0, FALSE, SCPI_ERROR_DATA_TYPE_ERROR); /* Data type error */
@@ -846,6 +856,8 @@ static void testSCPI_ParamUInt64(void) {
     TEST_ParamUInt64("#B101010", TRUE, 42, TRUE, 0);
     TEST_ParamUInt64("#H101010", TRUE, 1052688, TRUE, 0);
     TEST_ParamUInt64("#Q10", TRUE, 8, TRUE, 0);
+    TEST_ParamUInt64("#Q1777777777777777777777", TRUE, UINT64_C(18446744073709551615), TRUE, 0);
+    TEST_ParamUInt64("#Q2000000000000000000000", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
 
     TEST_ParamUInt64("", TRUE, 0, FALSE, SCPI_ERROR_MISSING_PARAMETER); /* missing parameter */
     TEST_ParamUInt64("abcd", TRUE, 0, FALSE, SCPI_ERROR_DATA_TYPE_ERROR); /* Data type error */
@@ -889,6 +901,7 @@ static void testSCPI_ParamFloat(void) {
     TEST_ParamFloat("#H101010", TRUE, 1052688, TRUE, 0);
     TEST_ParamFloat("#Q10", TRUE, 8, TRUE, 0);
     TEST_ParamFloat("#HFFFFFF", TRUE, 0xFFFFFFu, TRUE, 0);
+    TEST_ParamFloat("#H100000000", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
 
     TEST_ParamFloat("", TRUE, 0, FALSE, SCPI_ERROR_MISSING_PARAMETER); /* missing parameter */
     TEST_ParamFloat("abcd", TRUE, 0, FALSE, SCPI_ERROR_DATA_TYPE_ERROR); /* Data type error */
@@ -931,6 +944,7 @@ static void testSCPI_ParamDouble(void) {
     TEST_ParamDouble("#H101010", TRUE, 1052688, TRUE, 0);
     TEST_ParamDouble("#Q10", TRUE, 8, TRUE, 0);
     TEST_ParamDouble("#HFFFFFFFF", TRUE, 0xFFFFFFFFu, TRUE, 0);
+    TEST_ParamDouble("#H10000000000000000", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
     TEST_ParamDouble("1 E 3", TRUE, 1000, TRUE, 0);
     TEST_ParamDouble("1\vE\f3", TRUE, 1000, TRUE, 0);
     TEST_ParamDouble("1\vE\f32001", TRUE, 0, FALSE, SCPI_ERROR_EXPONENT_TOO_LONG);
@@ -1324,6 +1338,7 @@ static void testParamNumber(void) {
     TEST_ParamNumber("#Q20", TRUE, FALSE, SCPI_NUM_NUMBER, 16, SCPI_UNIT_NONE, 8, TRUE, 0);
     TEST_ParamNumber("#H20", TRUE, FALSE, SCPI_NUM_NUMBER, 32, SCPI_UNIT_NONE, 16, TRUE, 0);
     TEST_ParamNumber("#B11", TRUE, FALSE, SCPI_NUM_NUMBER, 3, SCPI_UNIT_NONE, 2, TRUE, 0);
+    TEST_ParamNumber("#H10000000000000000", TRUE, FALSE, SCPI_NUM_NUMBER, 0, SCPI_UNIT_NONE, 16, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
     TEST_ParamNumber("1.2", TRUE, FALSE, SCPI_NUM_NUMBER, 1.2, SCPI_UNIT_NONE, 10, TRUE, 0);
     TEST_ParamNumber("1.2e-1", TRUE, FALSE, SCPI_NUM_NUMBER, 0.12, SCPI_UNIT_NONE, 10, TRUE, 0);
     TEST_ParamNumber("1.2e-1V", TRUE, FALSE, SCPI_NUM_NUMBER, 0.12, SCPI_UNIT_VOLT, 10, TRUE, 0);

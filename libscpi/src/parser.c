@@ -826,6 +826,24 @@ static scpi_bool_t ParamDecimalWithinLimits(scpi_t * context, scpi_parameter_t *
     return TRUE;
 }
 
+static scpi_bool_t ParamNondecimalToUInt64(scpi_t * context, scpi_parameter_t * parameter, uint64_t * value, uint64_t max) {
+    uint64_t result = 0;
+    unsigned int base = parameter->type == SCPI_TOKEN_HEXNUM ? 16 : parameter->type == SCPI_TOKEN_OCTNUM ? 8 : 2;
+    unsigned int digit;
+    int i;
+
+    for (i = 0; i < parameter->len; i++) {
+        digit = isdigit((unsigned char) parameter->ptr[i]) ? parameter->ptr[i] - '0' : tolower((unsigned char) parameter->ptr[i]) - 'a' + 10;
+        if (result > (max - digit) / base) {
+            SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
+            return FALSE;
+        }
+        result = result * base + digit;
+    }
+    *value = result;
+    return TRUE;
+}
+
 static scpi_bool_t ParamDecimalToUInt64(scpi_t * context, scpi_parameter_t * parameter, uint64_t * value, uint64_t max_positive, uint64_t max_negative) {
     uint64_t magnitude;
     scpi_bool_t negative;
@@ -863,11 +881,13 @@ static scpi_bool_t ParamSignToUInt32(scpi_t * context, scpi_parameter_t * parame
 
     switch (parameter->type) {
         case SCPI_TOKEN_HEXNUM:
-            return strBaseToUInt32(parameter->ptr, parameter->len, value, 16) > 0 ? TRUE : FALSE;
         case SCPI_TOKEN_OCTNUM:
-            return strBaseToUInt32(parameter->ptr, parameter->len, value, 8) > 0 ? TRUE : FALSE;
         case SCPI_TOKEN_BINNUM:
-            return strBaseToUInt32(parameter->ptr, parameter->len, value, 2) > 0 ? TRUE : FALSE;
+            if (ParamNondecimalToUInt64(context, parameter, &value64, 0xFFFFFFFFUL)) {
+                *value = (uint32_t) value64;
+                return TRUE;
+            }
+            return FALSE;
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
             if (ParamDecimalToUInt64(context, parameter, &value64, sign ? 0x7FFFFFFFUL : 0xFFFFFFFFUL, sign ? 0x80000000UL : 0)) {
@@ -897,11 +917,9 @@ static scpi_bool_t ParamSignToUInt64(scpi_t * context, scpi_parameter_t * parame
 
     switch (parameter->type) {
         case SCPI_TOKEN_HEXNUM:
-            return strBaseToUInt64(parameter->ptr, parameter->len, value, 16) > 0 ? TRUE : FALSE;
         case SCPI_TOKEN_OCTNUM:
-            return strBaseToUInt64(parameter->ptr, parameter->len, value, 8) > 0 ? TRUE : FALSE;
         case SCPI_TOKEN_BINNUM:
-            return strBaseToUInt64(parameter->ptr, parameter->len, value, 2) > 0 ? TRUE : FALSE;
+            return ParamNondecimalToUInt64(context, parameter, value, (uint64_t) -1);
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
             return ParamDecimalToUInt64(context, parameter, value, sign ? (uint64_t) -1 >> 1 : (uint64_t) -1, sign ? ((uint64_t) -1 >> 1) + 1 : 0);
@@ -975,7 +993,9 @@ scpi_bool_t SCPI_ParamToFloat(scpi_t * context, scpi_parameter_t * parameter, fl
         case SCPI_TOKEN_OCTNUM:
         case SCPI_TOKEN_BINNUM:
             result = SCPI_ParamToUInt32(context, parameter, &valint);
-            *value = valint;
+            if (result) {
+                *value = valint;
+            }
             break;
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
@@ -1014,7 +1034,9 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
         case SCPI_TOKEN_OCTNUM:
         case SCPI_TOKEN_BINNUM:
             result = SCPI_ParamToUInt64(context, parameter, &valint);
-            *value = valint;
+            if (result) {
+                *value = valint;
+            }
             break;
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
