@@ -175,7 +175,8 @@ static const struct error_reg errs[ERROR_DEFS_N] = {
  * @param context
  * @param err - error number
  * @param info - additional text information or NULL for no text
- * @param info_len - length of text or 0 for automatic length
+ * @param info_len - length of text, or 0 if info is NUL-terminated; then at most
+ *                   SCPI_STD_ERROR_DESC_MAX_STRING_LENGTH bytes are read
  */
 void SCPI_ErrorPushEx(scpi_t * context, int16_t err, char * info, size_t info_len) {
     int i;
