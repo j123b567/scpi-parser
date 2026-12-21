@@ -179,6 +179,11 @@ static const struct error_reg errs[ERROR_DEFS_N] = {
  */
 void SCPI_ErrorPushEx(scpi_t * context, int16_t err, char * info, size_t info_len) {
     int i;
+
+    if (!context) {
+        return;
+    }
+
     /* automatic calculation of length */
     if (info && info_len == 0) {
         info_len = SCPIDEFINE_strnlen(info, SCPI_STD_ERROR_DESC_MAX_STRING_LENGTH);
@@ -196,9 +201,7 @@ void SCPI_ErrorPushEx(scpi_t * context, int16_t err, char * info, size_t info_le
         SCPI_ErrorEmit(context, SCPI_ERROR_QUEUE_OVERFLOW);
     }
 
-    if (context) {
-        context->cmd_error = TRUE;
-    }
+    context->cmd_error = TRUE;
 }
 
 /**

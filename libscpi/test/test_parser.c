@@ -1877,6 +1877,7 @@ static void testErrorEsrBits(void) {
 
 static void testErrorQueue(void) {
     scpi_error_t val;
+    SCPI_ErrorPush(NULL, -1);
     SCPI_ErrorClear(&scpi_context);
     CU_ASSERT_EQUAL(SCPI_ErrorCount(&scpi_context), 0);
     SCPI_ErrorPush(&scpi_context, -1);
