@@ -75,13 +75,16 @@ static int flushData(scpi_t * context) {
 }
 
 /**
- * Write result delimiter to output
+ * Write result delimiter to output, or response message unit separator
+ * before the first result of a query that is not the first one
  * @param context
  * @return number of bytes written
  */
 static size_t writeDelimiter(scpi_t * context) {
     if (context->output_count > 0) {
         return writeData(context, ",", 1);
+    } else if (!context->first_output) {
+        return writeData(context, ";", 1);
     } else {
         return 0;
     }
@@ -127,12 +130,6 @@ static scpi_bool_t processCommand(scpi_t * context) {
     const scpi_command_t * cmd = context->param_list.cmd;
     lex_state_t * state = &context->param_list.lex_state;
     scpi_bool_t result = TRUE;
-    scpi_bool_t is_query = context->param_list.cmd_raw.data[context->param_list.cmd_raw.length - 1] == '?';
-
-    /* conditionally write ; */
-    if(!context->first_output && is_query) {
-        writeData(context, ";", 1);
-    }
 
     context->cmd_error = FALSE;
     context->output_count = 0;
@@ -146,16 +143,10 @@ static scpi_bool_t processCommand(scpi_t * context) {
                 SCPI_ErrorPush(context, SCPI_ERROR_EXECUTION_ERROR);
             }
             result = FALSE;
-        } else {
-            if (context->cmd_error) {
-                result = FALSE;
-            } else {
-                if(context->first_output && is_query) {
-                    context->first_output = FALSE;
-                }
-            }
+        } else if (context->cmd_error) {
+            result = FALSE;
         }
-        if (context->output_count > 0) {
+        if (context->output_count > 0 || context->arbitrary_remaining > 0) {
             context->first_output = FALSE;
         }
     }
@@ -257,6 +248,7 @@ scpi_bool_t SCPI_Parse(scpi_t * context, char * data, int len) {
 
     /* conditionally write new line */
     writeNewLine(context);
+    context->first_output = TRUE;
 
     return result;
 }
@@ -294,6 +286,7 @@ void SCPI_Init(scpi_t * context,
     context->buffer.data = input_buffer;
     context->buffer.length = input_buffer_length;
     context->buffer.position = 0;
+    context->first_output = TRUE;
     SCPI_ErrorInit(context, error_queue_data, error_queue_size);
 }
 
