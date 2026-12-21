@@ -1548,6 +1548,32 @@ static void testResultMnemonic(void) {
     TEST_Result(Mnemonic, "a", "a");
     TEST_Result(Mnemonic, "abcd", "abcd");
     TEST_Result(Mnemonic, "abcd123", "abcd123");
+
+    output_buffer_clear();
+    scpi_context.output_count = 0;
+    CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, scpi_special_numbers_def, SCPI_NUM_MIN), 3);
+    CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, scpi_special_numbers_def, SCPI_NUM_INF), 4);
+    CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, scpi_special_numbers_def, -12345), 0);
+    CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, NULL, SCPI_NUM_MIN), 0);
+    CU_ASSERT_EQUAL(scpi_context.output_count, 2);
+    CU_ASSERT_EQUAL(output_buffer_pos, 7);
+    CU_ASSERT_EQUAL(memcmp(output_buffer, "MIN,INF", 7), 0);
+
+    {
+        const scpi_choice_def_t choices[] = {
+            {"CHANnel1", 1},
+            {"ON", 2},
+            {"auto", 3},
+            SCPI_CHOICE_LIST_END
+        };
+        output_buffer_clear();
+        scpi_context.output_count = 0;
+        CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, choices, 1), 4);
+        CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, choices, 2), 3);
+        CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, choices, 3), 5);
+        CU_ASSERT_EQUAL(output_buffer_pos, 12);
+        CU_ASSERT_EQUAL(memcmp(output_buffer, "CHAN,ON,AUTO", 12), 0);
+    }
 }
 
 static void testResultText(void) {

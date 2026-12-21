@@ -398,6 +398,40 @@ size_t SCPI_ResultCharacters(scpi_t * context, const char * data, size_t len) {
 }
 
 /**
+ * Write short form of choice name, e.g. MIN for MINimum
+ * @param context
+ * @param options list of choices
+ * @param tag tag of the choice
+ * @return number of bytes written, 0 if tag is not found or options is NULL
+ */
+size_t SCPI_ResultChoice(scpi_t * context, const scpi_choice_def_t * options, int32_t tag) {
+    const char * name;
+    size_t result = 0;
+    size_t len;
+
+    if (!SCPI_ChoiceToName(options, tag, &name)) {
+        return 0;
+    }
+
+    /* SCPI-99 6.2.3: character response data is in short form */
+    for (len = 0; name[len] != '\0' && !islower((unsigned char) name[len]); len++) {
+    }
+
+    result += writeDelimiter(context);
+    if (len > 0) {
+        result += writeData(context, name, len);
+    } else {
+        /* no short form: IEEE 488.2 8.7.1 requires upper case */
+        for (; name[len] != '\0'; len++) {
+            char c = (char) toupper((unsigned char) name[len]);
+            result += writeData(context, &c, 1);
+        }
+    }
+    context->output_count++;
+    return result;
+}
+
+/**
  * Return prefix of nondecimal base
  * @param base
  * @return
