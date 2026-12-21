@@ -265,52 +265,52 @@ static void testCommandsHandling(void) {
     error_buffer_clear();
 
     /* Test single command */
-    TEST_INPUT("*IDN?\r\n", "MA,IN,0,VER\r\n");
+    TEST_INPUT("*IDN?\r\n", "MA,IN,0,VER" SCPI_LINE_ENDING);
     output_buffer_clear();
 
     /* Test multiple commands in input buffer */
-    TEST_INPUT("*IDN?\r\n*IDN?\r\n*IDN?\r\n*IDN?\r\n", "MA,IN,0,VER\r\nMA,IN,0,VER\r\nMA,IN,0,VER\r\nMA,IN,0,VER\r\n");
+    TEST_INPUT("*IDN?\r\n*IDN?\r\n*IDN?\r\n*IDN?\r\n", "MA,IN,0,VER" SCPI_LINE_ENDING "MA,IN,0,VER" SCPI_LINE_ENDING "MA,IN,0,VER" SCPI_LINE_ENDING "MA,IN,0,VER" SCPI_LINE_ENDING);
     output_buffer_clear();
 
-    TEST_INPUT("*IDN?;*IDN?;*IDN?;*IDN?\r\n", "MA,IN,0,VER;MA,IN,0,VER;MA,IN,0,VER;MA,IN,0,VER\r\n");
+    TEST_INPUT("*IDN?;*IDN?;*IDN?;*IDN?\r\n", "MA,IN,0,VER;MA,IN,0,VER;MA,IN,0,VER;MA,IN,0,VER" SCPI_LINE_ENDING);
     output_buffer_clear();
 
-    TEST_INPUT("*IDN?;STUB\r\n", "MA,IN,0,VER\r\n");
+    TEST_INPUT("*IDN?;STUB\r\n", "MA,IN,0,VER" SCPI_LINE_ENDING);
     output_buffer_clear();
 
-    TEST_INPUT("*IDN?;*OPC;*IDN?\r\n", "MA,IN,0,VER;MA,IN,0,VER\r\n");
+    TEST_INPUT("*IDN?;*OPC;*IDN?\r\n", "MA,IN,0,VER;MA,IN,0,VER" SCPI_LINE_ENDING);
     output_buffer_clear();
 
     /* Test one command in multiple buffers */
     TEST_INPUT("*IDN?", "");
-    TEST_INPUT("\r\n", "MA,IN,0,VER\r\n");
+    TEST_INPUT("\r\n", "MA,IN,0,VER" SCPI_LINE_ENDING);
     output_buffer_clear();
 
     /* Test empty command at the beggining */
-    TEST_INPUT(";*IDN?\r\n", "MA,IN,0,VER\r\n");
+    TEST_INPUT(";*IDN?\r\n", "MA,IN,0,VER" SCPI_LINE_ENDING);
     output_buffer_clear();
 
     TEST_INPUT(";", "");
-    TEST_INPUT("*IDN?\r\n", "MA,IN,0,VER\r\n");
+    TEST_INPUT("*IDN?\r\n", "MA,IN,0,VER" SCPI_LINE_ENDING);
     output_buffer_clear();
 
     /* Test input "timeout" - input with length == 0 */
     TEST_INPUT("*IDN?", "");
-    TEST_INPUT("", "MA,IN,0,VER\r\n");
+    TEST_INPUT("", "MA,IN,0,VER" SCPI_LINE_ENDING);
     output_buffer_clear();
 
     /* Test ctree traversal */
-    TEST_INPUT("TEST:TREEA?;TREEB?\r\n", "10;20\r\n");
+    TEST_INPUT("TEST:TREEA?;TREEB?\r\n", "10;20" SCPI_LINE_ENDING);
     output_buffer_clear();
 
-    TEST_INPUT("TEST:TREEA?;:TEXT? \"PARAM1\", \"PARAM2\"\r\n", "10;\"PARAM2\"\r\n");
+    TEST_INPUT("TEST:TREEA?;:TEXT? \"PARAM1\", \"PARAM2\"\r\n", "10;\"PARAM2\"" SCPI_LINE_ENDING);
     output_buffer_clear();
 
-    TEST_INPUT("TEST:NEST:A?;*OPC;B?\r\n", "10;20\r\n");
+    TEST_INPUT("TEST:NEST:A?;*OPC;B?\r\n", "10;20" SCPI_LINE_ENDING);
     output_buffer_clear();
 
     /* Test special characters in parameters */
-    TEST_INPUT("TEXT? \"\", \"test\r\n\"\r\n", "\"test\r\n\"\r\n");
+    TEST_INPUT("TEXT? \"\", \"test\r\n\"\r\n", "\"test\r\n\"" SCPI_LINE_ENDING);
     output_buffer_clear();
 
     CU_ASSERT_EQUAL(err_buffer_pos, 0);
@@ -330,30 +330,30 @@ static void testErrorHandling(void) {
     CU_ASSERT_EQUAL(result, expected_result);                   \
 }
 
-    TEST_ERROR("*IDN?\r\n", "MA,IN,0,VER\r\n", TRUE, 0);
+    TEST_ERROR("*IDN?\r\n", "MA,IN,0,VER" SCPI_LINE_ENDING, TRUE, 0);
     TEST_ERROR("IDN?\r\n", "", FALSE, SCPI_ERROR_UNDEFINED_HEADER);
     TEST_ERROR("*ESE\r\n", "", FALSE, SCPI_ERROR_MISSING_PARAMETER);
-    TEST_ERROR("*IDN? 12\r\n", "MA,IN,0,VER\r\n", FALSE, SCPI_ERROR_PARAMETER_NOT_ALLOWED);
-    TEST_ERROR("%%%;*ESE?\r\n", "0\r\n", FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*IDN? 12\r\n", "MA,IN,0,VER" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_PARAMETER_NOT_ALLOWED);
+    TEST_ERROR("%%%;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
-    TEST_ERROR("*ESE #H0x1F;*ESE?\r\n", "0\r\n", FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE #H0x1F;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
-    TEST_ERROR("*ESE? 1 % 2, 3;*ESE?\r\n", "0\r\n", FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE? 1 % 2, 3;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
-    TEST_ERROR("*ESE? %\r\n*ESE?\r\n", "0\r\n", FALSE, SCPI_ERROR_INVALID_CHARACTER);
-    TEST_ERROR("*ESE\x0b" "16;*ESE?\f\r\n", "16\r\n", TRUE, 0);
-    TEST_ERROR("*ESE\x01" "32 ;*ESE?\x1f\r\n", "32\r\n", TRUE, 0);
+    TEST_ERROR("*ESE? %\r\n*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE\x0b" "16;*ESE?\f\r\n", "16" SCPI_LINE_ENDING, TRUE, 0);
+    TEST_ERROR("*ESE\x01" "32 ;*ESE?\x1f\r\n", "32" SCPI_LINE_ENDING, TRUE, 0);
     output_buffer_clear();
     error_buffer_clear();
     CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE 8\0;*ESE?;*ESE 0\r\n", 22));
-    CU_ASSERT_STRING_EQUAL("8\r\n", output_buffer);
+    CU_ASSERT_STRING_EQUAL("8" SCPI_LINE_ENDING, output_buffer);
     TEST_ERROR("*ESE?\xa0\r\n", "", FALSE, SCPI_ERROR_INVALID_CHARACTER);
-    TEST_ERROR("*ESE 2\r*ESE?\r*ESE 0\r", "2\r\n", TRUE, 0);
+    TEST_ERROR("*ESE 2\r*ESE?\r*ESE 0\r", "2" SCPI_LINE_ENDING, TRUE, 0);
     SCPI_Input(&scpi_context, "%% abc", 6);
     SCPI_Input(&scpi_context, " def", 4);
-    TEST_ERROR(";*ESE?\r\n", "0\r\n", FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR(";*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
-    TEST_ERROR("TEXT? \"PARAM1\", \"PARAM2\"\r\n", "\"PARAM2\"\r\n", TRUE, 0);
+    TEST_ERROR("TEXT? \"PARAM1\", \"PARAM2\"\r\n", "\"PARAM2\"" SCPI_LINE_ENDING, TRUE, 0);
     TEST_ERROR("ABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJ"
             "ABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJ"
             "ABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJ\r\n",
@@ -375,25 +375,25 @@ static void testErrorHandling(void) {
         output_buffer_clear();
         error_buffer_clear();
         SCPI_Input(&scpi_context, overrun, sizeof (overrun));
-        CU_ASSERT_STRING_EQUAL("MA,IN,0,VER\r\n", output_buffer);
+        CU_ASSERT_STRING_EQUAL("MA,IN,0,VER" SCPI_LINE_ENDING, output_buffer);
         CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INPUT_BUFFER_OVERRUN);
         CU_ASSERT_EQUAL(err_buffer_pos, 1);
     }
-    TEST_ERROR("*IDN?\r\n", "MA,IN,0,VER\r\n", TRUE, 0);
-    TEST_ERROR("TEST:NEST:A?;XX;B?\r\n", "10;20\r\n", FALSE, SCPI_ERROR_UNDEFINED_HEADER);
-    TEST_ERROR("TEST:NUM2147483647?\r\n", "10\r\n", TRUE, 0);
+    TEST_ERROR("*IDN?\r\n", "MA,IN,0,VER" SCPI_LINE_ENDING, TRUE, 0);
+    TEST_ERROR("TEST:NEST:A?;XX;B?\r\n", "10;20" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_UNDEFINED_HEADER);
+    TEST_ERROR("TEST:NUM2147483647?\r\n", "10" SCPI_LINE_ENDING, TRUE, 0);
     TEST_ERROR("TEST:NUM2147483648?\r\n", "", FALSE, SCPI_ERROR_UNDEFINED_HEADER);
-    TEST_ERROR("TEST:NEST:ERR? 1\r\n", "30\r\n", FALSE, SCPI_ERROR_EXECUTION_ERROR);
-    TEST_ERROR("TEST:NEST:ERR?;B?\r\n", "30;20\r\n", FALSE, SCPI_ERROR_MISSING_PARAMETER);
-    TEST_ERROR("*ESE 32;*ESE 256;*ESE?\r\n", "32\r\n", FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
-    TEST_ERROR("*ESE -1;*ESE?\r\n", "32\r\n", FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
-    TEST_ERROR("*ESE 255;*ESE?;*ESE 0\r\n", "255\r\n", TRUE, 0);
-    TEST_ERROR("*SRE 32;*SRE 300;*SRE?\r\n", "32\r\n", FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
-    TEST_ERROR("*SRE -1;*SRE?;*SRE 0\r\n", "32\r\n", FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
-    TEST_ERROR("STAT:QUES:ENAB 40000;ENAB?\r\n", "7232\r\n", TRUE, 0);
-    TEST_ERROR("STAT:QUES:ENAB -5;ENAB?\r\n", "7232\r\n", FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
-    TEST_ERROR("STAT:OPER:ENAB #HFFFF;ENAB?\r\n", "32767\r\n", TRUE, 0);
-    TEST_ERROR("STAT:OPER:ENAB 65536;ENAB?;:STAT:OPER:ENAB 0;:STAT:QUES:ENAB 0\r\n", "32767\r\n", FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_ERROR("TEST:NEST:ERR? 1\r\n", "30" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_EXECUTION_ERROR);
+    TEST_ERROR("TEST:NEST:ERR?;B?\r\n", "30;20" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_MISSING_PARAMETER);
+    TEST_ERROR("*ESE 32;*ESE 256;*ESE?\r\n", "32" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_ERROR("*ESE -1;*ESE?\r\n", "32" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_ERROR("*ESE 255;*ESE?;*ESE 0\r\n", "255" SCPI_LINE_ENDING, TRUE, 0);
+    TEST_ERROR("*SRE 32;*SRE 300;*SRE?\r\n", "32" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_ERROR("*SRE -1;*SRE?;*SRE 0\r\n", "32" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_ERROR("STAT:QUES:ENAB 40000;ENAB?\r\n", "7232" SCPI_LINE_ENDING, TRUE, 0);
+    TEST_ERROR("STAT:QUES:ENAB -5;ENAB?\r\n", "7232" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_ERROR("STAT:OPER:ENAB #HFFFF;ENAB?\r\n", "32767" SCPI_LINE_ENDING, TRUE, 0);
+    TEST_ERROR("STAT:OPER:ENAB 65536;ENAB?;:STAT:OPER:ENAB 0;:STAT:QUES:ENAB 0\r\n", "32767" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
 
 
 
@@ -425,14 +425,14 @@ static void testErrorHandlingDeviceDependent(void) {
     SCPI_ErrorPushEx(&scpi_context, SCPI_ERROR_INVALID_CHARACTER, "Test5", 0);
 
 #if USE_DEVICE_DEPENDENT_ERROR_INFORMATION
-    TEST_CMDERR("-101,\"Invalid character;Test1\"\r\n");
+    TEST_CMDERR("-101,\"Invalid character;Test1\"" SCPI_LINE_ENDING);
 #else /* USE_DEVICE_DEPENDENT_ERROR_INFORMATION */
-    TEST_CMDERR("-101,\"Invalid character\"\r\n");
+    TEST_CMDERR("-101,\"Invalid character\"" SCPI_LINE_ENDING);
 #endif /* USE_DEVICE_DEPENDENT_ERROR_INFORMATION */
-    TEST_CMDERR("-101,\"Invalid character\"\r\n");
-    TEST_CMDERR("-101,\"Invalid character\"\r\n");
-    TEST_CMDERR("-350,\"Queue overflow\"\r\n");
-    TEST_CMDERR("0,\"No error\"\r\n");
+    TEST_CMDERR("-101,\"Invalid character\"" SCPI_LINE_ENDING);
+    TEST_CMDERR("-101,\"Invalid character\"" SCPI_LINE_ENDING);
+    TEST_CMDERR("-350,\"Queue overflow\"" SCPI_LINE_ENDING);
+    TEST_CMDERR("0,\"No error\"" SCPI_LINE_ENDING);
 
     SCPI_ErrorPushEx(&scpi_context, SCPI_ERROR_INVALID_CHARACTER, "Test6", 0);
     SCPI_ErrorPushEx(&scpi_context, SCPI_ERROR_INVALID_CHARACTER, "Test7", 0);
@@ -441,20 +441,20 @@ static void testErrorHandlingDeviceDependent(void) {
     SCPI_ErrorPushEx(&scpi_context, SCPI_ERROR_INVALID_CHARACTER, "Test10", 0);
 
 #if USE_DEVICE_DEPENDENT_ERROR_INFORMATION
-    TEST_CMDERR("-101,\"Invalid character;Test6\"\r\n");
-    TEST_CMDERR("-101,\"Invalid character;Test7\"\r\n");
+    TEST_CMDERR("-101,\"Invalid character;Test6\"" SCPI_LINE_ENDING);
+    TEST_CMDERR("-101,\"Invalid character;Test7\"" SCPI_LINE_ENDING);
 #if USE_MEMORY_ALLOCATION_FREE
-    TEST_CMDERR("-101,\"Invalid character;Test8\"\r\n");
+    TEST_CMDERR("-101,\"Invalid character;Test8\"" SCPI_LINE_ENDING);
 #else /* USE_MEMORY_ALLOCATION_FREE */
-    TEST_CMDERR("-101,\"Invalid character\"\r\n");
+    TEST_CMDERR("-101,\"Invalid character\"" SCPI_LINE_ENDING);
 #endif /* USE_MEMORY_ALLOCATION_FREE */
 #else /* USE_DEVICE_DEPENDENT_ERROR_INFORMATION */
-    TEST_CMDERR("-101,\"Invalid character\"\r\n");
-    TEST_CMDERR("-101,\"Invalid character\"\r\n");
-    TEST_CMDERR("-101,\"Invalid character\"\r\n");
+    TEST_CMDERR("-101,\"Invalid character\"" SCPI_LINE_ENDING);
+    TEST_CMDERR("-101,\"Invalid character\"" SCPI_LINE_ENDING);
+    TEST_CMDERR("-101,\"Invalid character\"" SCPI_LINE_ENDING);
 #endif /* USE_DEVICE_DEPENDENT_ERROR_INFORMATION */
-    TEST_CMDERR("-350,\"Queue overflow\"\r\n");
-    TEST_CMDERR("0,\"No error\"\r\n");
+    TEST_CMDERR("-350,\"Queue overflow\"" SCPI_LINE_ENDING);
+    TEST_CMDERR("0,\"No error\"" SCPI_LINE_ENDING);
 }
 
 static void testIEEE4882(void) {
@@ -478,60 +478,60 @@ static void testIEEE4882(void) {
 
     TEST_IEEE4882("*CLS\r\n", "");
     TEST_IEEE4882("*ESE #H20\r\n", "");
-    TEST_IEEE4882("*ESE?\r\n", "32\r\n");
+    TEST_IEEE4882("*ESE?\r\n", "32" SCPI_LINE_ENDING);
     {
         char data[] = "*ESE 16;*ESE 123";
         SCPI_Parse(&scpi_context, data, 15);
-        TEST_IEEE4882("*ESE?\r\n", "12\r\n");
+        TEST_IEEE4882("*ESE?\r\n", "12" SCPI_LINE_ENDING);
     }
     TEST_IEEE4882("*ESE #H20\r\n", "");
-    TEST_IEEE4882("*ESR?\r\n", "0\r\n");
-    TEST_IEEE4882("*IDN?\r\n", "MA,IN,0,VER\r\n");
+    TEST_IEEE4882("*ESR?\r\n", "0" SCPI_LINE_ENDING);
+    TEST_IEEE4882("*IDN?\r\n", "MA,IN,0,VER" SCPI_LINE_ENDING);
     TEST_IEEE4882("*OPC\r\n", "");
-    TEST_IEEE4882("*OPC?\r\n", "1\r\n");
+    TEST_IEEE4882("*OPC?\r\n", "1" SCPI_LINE_ENDING);
 
     TEST_IEEE4882("*SRE #HFF\r\n", "");
-    TEST_IEEE4882("*SRE?\r\n", "191\r\n");
-    TEST_IEEE4882("*STB?\r\n", "0\r\n");
-    TEST_IEEE4882("*ESR?\r\n", "1\r\n");
+    TEST_IEEE4882("*SRE?\r\n", "191" SCPI_LINE_ENDING);
+    TEST_IEEE4882("*STB?\r\n", "0" SCPI_LINE_ENDING);
+    TEST_IEEE4882("*ESR?\r\n", "1" SCPI_LINE_ENDING);
 
     srq_val = 0;
     TEST_IEEE4882("ABCD\r\n", ""); /* "Undefined header" cause command error */
     CU_ASSERT_EQUAL(srq_val, (STB_ESR | STB_SRQ | STB_QMA)); /* value of STB as service request */
-    TEST_IEEE4882("*STB?\r\n", "100\r\n"); /* Event status register + Service request */
-    TEST_IEEE4882("*ESR?\r\n", "32\r\n"); /* Command error */
+    TEST_IEEE4882("*STB?\r\n", "100" SCPI_LINE_ENDING); /* Event status register + Service request */
+    TEST_IEEE4882("*ESR?\r\n", "32" SCPI_LINE_ENDING); /* Command error */
 
-    TEST_IEEE4882("*STB?\r\n", "68\r\n"); /* Error queue is still not empty */
-    TEST_IEEE4882("*ESR?\r\n", "0\r\n");
+    TEST_IEEE4882("*STB?\r\n", "68" SCPI_LINE_ENDING); /* Error queue is still not empty */
+    TEST_IEEE4882("*ESR?\r\n", "0" SCPI_LINE_ENDING);
 
-    TEST_IEEE4882("SYST:ERR:COUNT?\r\n", "1\r\n");
+    TEST_IEEE4882("SYST:ERR:COUNT?\r\n", "1" SCPI_LINE_ENDING);
 #if USE_DEVICE_DEPENDENT_ERROR_INFORMATION
-    TEST_IEEE4882("SYST:ERR:NEXT?\r\n", "-113,\"Undefined header;ABCD\"\r\n");
+    TEST_IEEE4882("SYST:ERR:NEXT?\r\n", "-113,\"Undefined header;ABCD\"" SCPI_LINE_ENDING);
 #else /* USE_DEVICE_DEPENDENT_ERROR_INFORMATION */
-    TEST_IEEE4882("SYST:ERR:NEXT?\r\n", "-113,\"Undefined header\"\r\n");
+    TEST_IEEE4882("SYST:ERR:NEXT?\r\n", "-113,\"Undefined header\"" SCPI_LINE_ENDING);
 #endif /* USE_DEVICE_DEPENDENT_ERROR_INFORMATION */
-    TEST_IEEE4882("SYST:ERR:NEXT?\r\n", "0,\"No error\"\r\n");
+    TEST_IEEE4882("SYST:ERR:NEXT?\r\n", "0,\"No error\"" SCPI_LINE_ENDING);
 
-    TEST_IEEE4882("*STB?\r\n", "0\r\n"); /* Error queue is now empty */
+    TEST_IEEE4882("*STB?\r\n", "0" SCPI_LINE_ENDING); /* Error queue is now empty */
 
     scpi_context.interface->control = NULL;
     srq_val = 0;
     TEST_IEEE4882("ABCD\r\n", ""); /* "Undefined header" cause command error */
     CU_ASSERT_EQUAL(srq_val, 0); /* no control callback */
-    TEST_IEEE4882("*STB?\r\n", "100\r\n"); /* Event status register + Service request */
-    TEST_IEEE4882("*ESR?\r\n", "32\r\n"); /* Command error */
+    TEST_IEEE4882("*STB?\r\n", "100" SCPI_LINE_ENDING); /* Event status register + Service request */
+    TEST_IEEE4882("*ESR?\r\n", "32" SCPI_LINE_ENDING); /* Command error */
 #if USE_DEVICE_DEPENDENT_ERROR_INFORMATION
-    TEST_IEEE4882("SYST:ERR:NEXT?\r\n", "-113,\"Undefined header;ABCD\"\r\n");
+    TEST_IEEE4882("SYST:ERR:NEXT?\r\n", "-113,\"Undefined header;ABCD\"" SCPI_LINE_ENDING);
 #else /* USE_DEVICE_DEPENDENT_ERROR_INFORMATION */
-    TEST_IEEE4882("SYST:ERR:NEXT?\r\n", "-113,\"Undefined header\"\r\n");
+    TEST_IEEE4882("SYST:ERR:NEXT?\r\n", "-113,\"Undefined header\"" SCPI_LINE_ENDING);
 #endif /* USE_DEVICE_DEPENDENT_ERROR_INFORMATION */
     scpi_context.interface->control = SCPI_Control;
 
-    TEST_IEEE4882("TEST:NEST:A?;   XX 1 ;B?\r\n", "10;20\r\n");
+    TEST_IEEE4882("TEST:NEST:A?;   XX 1 ;B?\r\n", "10;20" SCPI_LINE_ENDING);
 #if USE_DEVICE_DEPENDENT_ERROR_INFORMATION
-    TEST_IEEE4882("SYST:ERR:NEXT?\r\n", "-113,\"Undefined header;TEST:NEST:XX 1\"\r\n");
+    TEST_IEEE4882("SYST:ERR:NEXT?\r\n", "-113,\"Undefined header;TEST:NEST:XX 1\"" SCPI_LINE_ENDING);
 #else /* USE_DEVICE_DEPENDENT_ERROR_INFORMATION */
-    TEST_IEEE4882("SYST:ERR:NEXT?\r\n", "-113,\"Undefined header\"\r\n");
+    TEST_IEEE4882("SYST:ERR:NEXT?\r\n", "-113,\"Undefined header\"" SCPI_LINE_ENDING);
 #endif /* USE_DEVICE_DEPENDENT_ERROR_INFORMATION */
     TEST_IEEE4882("*CLS\r\n", "");
 
@@ -546,76 +546,76 @@ static void testIEEE4882(void) {
     scpi_context.interface->reset = SCPI_Reset;
 
 
-    TEST_IEEE4882("*TST?\r\n", "0\r\n");
+    TEST_IEEE4882("*TST?\r\n", "0" SCPI_LINE_ENDING);
 
     TEST_IEEE4882("*WAI\r\n", "");
 
-    TEST_IEEE4882("SYSTem:VERSion?\r\n", "1999.0\r\n");
+    TEST_IEEE4882("SYSTem:VERSion?\r\n", "1999.0" SCPI_LINE_ENDING);
 
     TEST_IEEE4882_REG_SET(SCPI_REG_QUES, 1);
     TEST_IEEE4882_REG_SET(SCPI_REG_QUESE, 1);
     TEST_IEEE4882_REG_SET(SCPI_REG_OPER, 1);
     TEST_IEEE4882_REG_SET(SCPI_REG_OPERE, 1);
-    TEST_IEEE4882("*STB?\r\n", "200\r\n");
+    TEST_IEEE4882("*STB?\r\n", "200" SCPI_LINE_ENDING);
     TEST_IEEE4882("STATus:PRESet\r\n", "");
     TEST_IEEE4882_REG(SCPI_REG_QUES, 1);
     TEST_IEEE4882_REG(SCPI_REG_OPER, 1);
     TEST_IEEE4882_REG(SCPI_REG_QUESE, 0);
     TEST_IEEE4882_REG(SCPI_REG_OPERE, 0);
-    TEST_IEEE4882("*STB?\r\n", "0\r\n");
+    TEST_IEEE4882("*STB?\r\n", "0" SCPI_LINE_ENDING);
     TEST_IEEE4882_REG_SET(SCPI_REG_QUES, 0);
     TEST_IEEE4882_REG_SET(SCPI_REG_OPER, 0);
 
     TEST_IEEE4882_REG_SET(SCPI_REG_QUESE, 1);
-    TEST_IEEE4882("STATus:QUEStionable:ENABle?\r\n", "1\r\n");
+    TEST_IEEE4882("STATus:QUEStionable:ENABle?\r\n", "1" SCPI_LINE_ENDING);
     TEST_IEEE4882_REG(SCPI_REG_QUESE, 1);
     TEST_IEEE4882("STATus:QUEStionable:ENABle 2\r\n", "");
     TEST_IEEE4882_REG(SCPI_REG_QUESE, 2);
 
-    TEST_IEEE4882("STATus:QUEStionable:CONDition?\r\n", "0\r\n");
+    TEST_IEEE4882("STATus:QUEStionable:CONDition?\r\n", "0" SCPI_LINE_ENDING);
     TEST_IEEE4882_REG_SET(SCPI_REG_QUESC, 1);
-    TEST_IEEE4882("STATus:QUEStionable:CONDition?\r\n", "1\r\n");
+    TEST_IEEE4882("STATus:QUEStionable:CONDition?\r\n", "1" SCPI_LINE_ENDING);
     TEST_IEEE4882_REG(SCPI_REG_QUESC, 1);
-    TEST_IEEE4882("STATus:QUEStionable:EVENt?\r\n", "1\r\n");
+    TEST_IEEE4882("STATus:QUEStionable:EVENt?\r\n", "1" SCPI_LINE_ENDING);
     TEST_IEEE4882_REG_SET(SCPI_REG_QUESC, 0);
-    TEST_IEEE4882("STATus:QUEStionable:CONDition?\r\n", "0\r\n");
-    TEST_IEEE4882("STATus:QUEStionable:EVENt?\r\n", "0\r\n");
+    TEST_IEEE4882("STATus:QUEStionable:CONDition?\r\n", "0" SCPI_LINE_ENDING);
+    TEST_IEEE4882("STATus:QUEStionable:EVENt?\r\n", "0" SCPI_LINE_ENDING);
     TEST_IEEE4882_REG_SET(SCPI_REG_QUES, 1);
-    TEST_IEEE4882("STATus:QUEStionable:EVENt?\r\n", "1\r\n");
+    TEST_IEEE4882("STATus:QUEStionable:EVENt?\r\n", "1" SCPI_LINE_ENDING);
     TEST_IEEE4882_REG(SCPI_REG_QUES, 0);
-    TEST_IEEE4882("STATus:QUEStionable:EVENt?\r\n", "0\r\n");
+    TEST_IEEE4882("STATus:QUEStionable:EVENt?\r\n", "0" SCPI_LINE_ENDING);
 
     TEST_IEEE4882_REG_SET(SCPI_REG_OPERE, 1);
-    TEST_IEEE4882("STATus:OPERation:ENABle?\r\n", "1\r\n");
+    TEST_IEEE4882("STATus:OPERation:ENABle?\r\n", "1" SCPI_LINE_ENDING);
     TEST_IEEE4882_REG(SCPI_REG_OPERE, 1);
     TEST_IEEE4882("STATus:OPERation:ENABle 2\r\n", "");
     TEST_IEEE4882_REG(SCPI_REG_OPERE, 2);
 
-    TEST_IEEE4882("STATus:OPERation:CONDition?\r\n", "0\r\n");
+    TEST_IEEE4882("STATus:OPERation:CONDition?\r\n", "0" SCPI_LINE_ENDING);
     TEST_IEEE4882_REG_SET(SCPI_REG_OPERC, 1);
-    TEST_IEEE4882("STATus:OPERation:CONDition?\r\n", "1\r\n");
+    TEST_IEEE4882("STATus:OPERation:CONDition?\r\n", "1" SCPI_LINE_ENDING);
     TEST_IEEE4882_REG(SCPI_REG_OPERC, 1);
-    TEST_IEEE4882("STATus:OPERation:EVENt?\r\n", "1\r\n");
+    TEST_IEEE4882("STATus:OPERation:EVENt?\r\n", "1" SCPI_LINE_ENDING);
     TEST_IEEE4882_REG_SET(SCPI_REG_OPERC, 0);
-    TEST_IEEE4882("STATus:OPERation:CONDition?\r\n", "0\r\n");
+    TEST_IEEE4882("STATus:OPERation:CONDition?\r\n", "0" SCPI_LINE_ENDING);
     TEST_IEEE4882_REG(SCPI_REG_OPERC, 0);
     TEST_IEEE4882_REG_SET(SCPI_REG_OPER, 1);
-    TEST_IEEE4882("STATus:OPERation:EVENt?\r\n", "1\r\n");
+    TEST_IEEE4882("STATus:OPERation:EVENt?\r\n", "1" SCPI_LINE_ENDING);
     TEST_IEEE4882_REG(SCPI_REG_OPER, 0);
-    TEST_IEEE4882("STATus:OPERation:EVENt?\r\n", "0\r\n");
+    TEST_IEEE4882("STATus:OPERation:EVENt?\r\n", "0" SCPI_LINE_ENDING);
 
     TEST_IEEE4882("*SRE 0;*CLS;STATus:QUEStionable:ENABle 256\r\n", "");
     TEST_IEEE4882_REG_SET(SCPI_REG_QUES, 256);
-    TEST_IEEE4882("*STB?\r\n", "8\r\n");
+    TEST_IEEE4882("*STB?\r\n", "8" SCPI_LINE_ENDING);
     TEST_IEEE4882("*CLS;STATus:QUEStionable:ENABle 0\r\n", "");
     TEST_IEEE4882_REG_SET(SCPI_REG_QUES, 1);
-    TEST_IEEE4882("*STB?\r\n", "0\r\n");
+    TEST_IEEE4882("*STB?\r\n", "0" SCPI_LINE_ENDING);
     TEST_IEEE4882("STATus:QUEStionable:ENABle 1\r\n", "");
-    TEST_IEEE4882("*STB?\r\n", "8\r\n");
+    TEST_IEEE4882("*STB?\r\n", "8" SCPI_LINE_ENDING);
     TEST_IEEE4882("STATus:QUEStionable:ENABle 0\r\n", "");
-    TEST_IEEE4882("*STB?\r\n", "0\r\n");
+    TEST_IEEE4882("*STB?\r\n", "0" SCPI_LINE_ENDING);
     TEST_IEEE4882("*CLS;*ESE 0;*OPC;*ESE 1\r\n", "");
-    TEST_IEEE4882("*STB?\r\n", "32\r\n");
+    TEST_IEEE4882("*STB?\r\n", "32" SCPI_LINE_ENDING);
     TEST_IEEE4882("*CLS;*ESE 0\r\n", "");
 
     srq_val = 0;
@@ -632,7 +632,7 @@ static void testIEEE4882(void) {
     TEST_IEEE4882("*CLS;*SRE 0;*ESE 0;STATus:QUEStionable:ENABle 0\r\n", "");
 
     TEST_IEEE4882("STUB\r\n", "");
-    TEST_IEEE4882("STUB?\r\n", "0\r\n");
+    TEST_IEEE4882("STUB?\r\n", "0" SCPI_LINE_ENDING);
 
     TEST_IEEE4882_REG(SCPI_REG_COUNT + 1, 0);
     TEST_IEEE4882_REG_SET(SCPI_REG_OPERE, 1);
@@ -1974,7 +1974,7 @@ static void testIncompleteArbitraryParameter(void) {
         command_len -= part_len;\
     }\
     CU_ASSERT_EQUAL(SCPI_ErrorCount(&scpi_context), 0);\
-    CU_ASSERT_STRING_EQUAL("\"" _text "\"\r\n", output_buffer);\
+    CU_ASSERT_STRING_EQUAL("\"" _text "\"" SCPI_LINE_ENDING, output_buffer);\
 } while(0)
 
 static void testIncompleteTextParameter(void) {
