@@ -1025,6 +1025,7 @@ scpi_bool_t SCPI_ParamToUInt64(scpi_t * context, scpi_parameter_t * parameter, u
 scpi_bool_t SCPI_ParamToFloat(scpi_t * context, scpi_parameter_t * parameter, float * value) {
     scpi_bool_t result;
     uint32_t valint;
+    float val;
 
     if (!value) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
@@ -1043,11 +1044,14 @@ scpi_bool_t SCPI_ParamToFloat(scpi_t * context, scpi_parameter_t * parameter, fl
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
             result = ParamDecimalWithinLimits(context, parameter)
-                    && strToFloat(parameter->ptr, parameter->len, value) > 0;
+                    && strToFloat(parameter->ptr, parameter->len, &val) > 0;
             /* SCPI-99 7.2 */
-            if (result && (*value > (float) 9.9e37 || *value < -(float) 9.9e37)) {
+            if (result && (val > (float) 9.9e37 || val < -(float) 9.9e37)) {
                 SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
                 result = FALSE;
+            }
+            if (result) {
+                *value = val;
             }
             break;
         default:
@@ -1066,6 +1070,7 @@ scpi_bool_t SCPI_ParamToFloat(scpi_t * context, scpi_parameter_t * parameter, fl
 scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, double * value) {
     scpi_bool_t result;
     uint64_t valint;
+    double val;
 
     if (!value) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
@@ -1084,11 +1089,14 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
             result = ParamDecimalWithinLimits(context, parameter)
-                    && strToDouble(parameter->ptr, parameter->len, value) > 0;
+                    && strToDouble(parameter->ptr, parameter->len, &val) > 0;
             /* SCPI-99 7.2 */
-            if (result && (*value > 9.9e37 || *value < -9.9e37)) {
+            if (result && (val > 9.9e37 || val < -9.9e37)) {
                 SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
                 result = FALSE;
+            }
+            if (result) {
+                *value = val;
             }
             break;
         default:

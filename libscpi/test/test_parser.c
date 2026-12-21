@@ -906,7 +906,7 @@ static void testSCPI_ParamUInt64(void) {
 
 #define TEST_ParamFloat(data, mandatory, expected_value, expected_result, expected_error_code) \
 {                                                                                       \
-    float value;                                                                        \
+    float value = 42;                                                                   \
     scpi_bool_t result;                                                                 \
     scpi_error_t errCode;                                                               \
                                                                                         \
@@ -921,6 +921,8 @@ static void testSCPI_ParamUInt64(void) {
     CU_ASSERT_EQUAL(result, expected_result);                                           \
     if (expected_result) {                                                              \
         CU_ASSERT_DOUBLE_EQUAL(value, expected_value, 0.000001);                        \
+    } else {                                                                            \
+        CU_ASSERT_DOUBLE_EQUAL(value, 42, 0);                                           \
     }                                                                                   \
     CU_ASSERT_EQUAL(errCode.error_code, expected_error_code);                           \
 }
@@ -949,7 +951,7 @@ static void testSCPI_ParamFloat(void) {
 
 #define TEST_ParamDouble(data, mandatory, expected_value, expected_result, expected_error_code) \
 {                                                                                       \
-    double value;                                                                       \
+    double value = 42;                                                                  \
     scpi_bool_t result;                                                                 \
     scpi_error_t errCode;                                                               \
                                                                                         \
@@ -964,6 +966,8 @@ static void testSCPI_ParamFloat(void) {
     CU_ASSERT_EQUAL(result, expected_result);                                           \
     if (expected_result) {                                                              \
         CU_ASSERT_DOUBLE_EQUAL(value, expected_value, 0.000001);                        \
+    } else {                                                                            \
+        CU_ASSERT_DOUBLE_EQUAL(value, 42, 0);                                           \
     }                                                                                   \
     CU_ASSERT_EQUAL(errCode.error_code, expected_error_code);                           \
 }
