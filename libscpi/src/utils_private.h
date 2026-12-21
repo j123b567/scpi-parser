@@ -61,8 +61,8 @@ extern "C" {
     size_t strBaseToUInt32(const char * str, size_t len, uint32_t * val, int8_t base) LOCAL;
     size_t strBaseToInt64(const char * str, size_t len, int64_t * val, int8_t base) LOCAL;
     size_t strBaseToUInt64(const char * str, size_t len, uint64_t * val, int8_t base) LOCAL;
-    size_t strToFloat(const char * str, float * val) LOCAL;
-    size_t strToDouble(const char * str, double * val) LOCAL;
+    size_t strToFloat(const char * str, size_t len, float * val) LOCAL;
+    size_t strToDouble(const char * str, size_t len, double * val) LOCAL;
     scpi_bool_t locateText(const char * str1, size_t len1, const char ** str2, size_t * len2) LOCAL;
     scpi_bool_t locateStr(const char * str1, size_t len1, const char ** str2, size_t * len2) LOCAL;
     size_t skipWhitespace(const char * cmd, size_t len) LOCAL;

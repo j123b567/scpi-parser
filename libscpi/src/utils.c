@@ -40,6 +40,7 @@
 #include <string.h>
 #include <ctype.h>
 #include <math.h>
+#include <float.h>
 
 #include "utils_private.h"
 #include "scpi/utils.h"
@@ -360,27 +361,119 @@ size_t strBaseToUInt64(const char * str, size_t len, uint64_t * val, int8_t base
 }
 
 /**
- * Converts string to float (32 bit) representation
- * @param str   string value
- * @param val   float result
- * @return      number of bytes used in string
- */
-size_t strToFloat(const char * str, float * val) {
-    char * endptr;
-    *val = SCPIDEFINE_strtof(str, &endptr);
-    return endptr - str;
-}
-
-/**
  * Converts string to double (64 bit) representation
  * @param str   string value
+ * @param len   string length
  * @param val   double result
  * @return      number of bytes used in string
  */
-size_t strToDouble(const char * str, double * val) {
-    char * endptr;
-    *val = strtod(str, &endptr);
-    return endptr - str;
+size_t strToDouble(const char * str, size_t len, double * val) {
+    static const double powers_of_ten[] = {
+        1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
+        1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22
+    };
+    size_t i = 0;
+    size_t end;
+    size_t digits = 0;
+    size_t mantissa_digits = 0;
+    uint64_t mantissa = 0;
+    long exponent = 0;
+    long exponent_value = 0;
+    scpi_bool_t negative = FALSE;
+    scpi_bool_t exponent_negative = FALSE;
+    scpi_bool_t fraction = FALSE;
+    double result;
+    char buffer[32];
+    size_t buffer_len;
+
+    while (i < len && (str[i] == ' ' || str[i] == '\t')) {
+        i++;
+    }
+    if (i < len && (str[i] == '+' || str[i] == '-')) {
+        negative = str[i] == '-';
+        i++;
+    }
+    for (; i < len; i++) {
+        if (str[i] == '.' && !fraction) {
+            fraction = TRUE;
+            continue;
+        }
+        if (str[i] < '0' || str[i] > '9') {
+            break;
+        }
+        digits++;
+        if (mantissa_digits < 19) {
+            if (mantissa != 0 || str[i] != '0') {
+                mantissa = mantissa * 10 + (uint64_t) (str[i] - '0');
+                mantissa_digits++;
+            }
+            if (fraction) {
+                exponent--;
+            }
+        } else if (!fraction) {
+            exponent++;
+        }
+    }
+    if (digits == 0) {
+        *val = 0;
+        return 0;
+    }
+    end = i;
+
+    if (i < len && (str[i] == 'e' || str[i] == 'E')) {
+        i++;
+        if (i < len && (str[i] == '+' || str[i] == '-')) {
+            exponent_negative = str[i] == '-';
+            i++;
+        }
+        if (i < len && str[i] >= '0' && str[i] <= '9') {
+            for (; i < len && str[i] >= '0' && str[i] <= '9'; i++) {
+                if (exponent_value < 100000) {
+                    exponent_value = exponent_value * 10 + (str[i] - '0');
+                }
+            }
+            exponent += exponent_negative ? -exponent_value : exponent_value;
+            end = i;
+        }
+    }
+
+    if (DBL_MANT_DIG >= 53 && mantissa <= ((uint64_t) 1 << 53) && exponent >= -22 && exponent <= 22) {
+        result = (double) mantissa;
+        if (exponent < 0) {
+            result /= powers_of_ten[-exponent];
+        } else {
+            result *= powers_of_ten[exponent];
+        }
+    } else {
+        buffer_len = UInt64ToStrBaseSign(mantissa, buffer, sizeof (buffer), 10, FALSE);
+        buffer[buffer_len++] = 'e';
+        SCPI_Int32ToStr((int32_t) exponent, buffer + buffer_len, sizeof (buffer) - buffer_len);
+        result = strtod(buffer, NULL);
+    }
+
+    *val = negative ? -result : result;
+    return end;
+}
+
+/**
+ * Converts string to float (32 bit) representation
+ * @param str   string value
+ * @param len   string length
+ * @param val   float result
+ * @return      number of bytes used in string
+ */
+size_t strToFloat(const char * str, size_t len, float * val) {
+    double tmp;
+    /* FLT_MAX + 1/2 ulp, smaller values round to FLT_MAX */
+    double overflow = (double) FLT_MAX + ldexp(1.0, FLT_MAX_EXP - FLT_MANT_DIG - 1);
+    size_t result = strToDouble(str, len, &tmp);
+    if (fabs(tmp) >= overflow) {
+        tmp = tmp > 0 ? HUGE_VAL : -HUGE_VAL;
+    } else if (fabs(tmp) > FLT_MAX) {
+        tmp = tmp > 0 ? FLT_MAX : -FLT_MAX;
+    }
+    *val = (float) tmp;
+    return result;
 }
 
 /**

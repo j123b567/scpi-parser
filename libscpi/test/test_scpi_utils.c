@@ -31,6 +31,7 @@
 #include <string.h>
 #include <inttypes.h>
 #include <math.h>
+#include <float.h>
 
 #include "CUnit/Basic.h"
 
@@ -446,7 +447,7 @@ static void test_strToDouble() {
 
 #define TEST_STR_TO_DOUBLE(s, r, v)                     \
     do {                                                \
-        result = strToDouble(s, &val);                  \
+        result = strToDouble(s, strlen(s), &val);       \
         CU_ASSERT_EQUAL(result, r);                     \
         CU_ASSERT_DOUBLE_EQUAL(v, val, 0.000001);       \
     } while(0);                                         \
@@ -470,7 +471,55 @@ static void test_strToDouble() {
     TEST_STR_TO_DOUBLE("1.2E3", 5, 1200.0);
 
     TEST_STR_TO_DOUBLE("-1.2", 4, -1.2);
+    TEST_STR_TO_DOUBLE("1e5V", 3, 1e5);
+    TEST_STR_TO_DOUBLE("1E+", 1, 1.0);
+    TEST_STR_TO_DOUBLE(".", 0, 0.0);
+    TEST_STR_TO_DOUBLE(".5", 2, 0.5);
 
+    result = strToDouble("1.25", 3, &val);
+    CU_ASSERT_EQUAL(result, 3);
+    CU_ASSERT_EQUAL(val, 1.2);
+
+#define TEST_STR_TO_DOUBLE_EXACT(s)                     \
+    do {                                                \
+        result = strToDouble(s, strlen(s), &val);       \
+        CU_ASSERT_EQUAL(result, strlen(s));             \
+        CU_ASSERT_EQUAL(val, strtod(s, NULL));          \
+    } while(0)
+
+    TEST_STR_TO_DOUBLE_EXACT("0.1");
+    TEST_STR_TO_DOUBLE_EXACT("-0.000123456789");
+    TEST_STR_TO_DOUBLE_EXACT("9007199254740993");
+    TEST_STR_TO_DOUBLE_EXACT("123456789012345678901234567890");
+    TEST_STR_TO_DOUBLE_EXACT("0.000000000000000000000000000001234");
+    TEST_STR_TO_DOUBLE_EXACT("2.2250738585072014E-308");
+    TEST_STR_TO_DOUBLE_EXACT("1.7976931348623157e308");
+    TEST_STR_TO_DOUBLE_EXACT("4.9e-324");
+    TEST_STR_TO_DOUBLE_EXACT("1e400");
+    TEST_STR_TO_DOUBLE_EXACT("1e-400");
+    TEST_STR_TO_DOUBLE_EXACT("9.9E37");
+    TEST_STR_TO_DOUBLE_EXACT("0.826607");
+    TEST_STR_TO_DOUBLE_EXACT("00000000000000000000000000001.5");
+}
+
+static void test_strToFloat() {
+    float val;
+    size_t result;
+
+    result = strToFloat("0.1", 3, &val);
+    CU_ASSERT_EQUAL(result, 3);
+    CU_ASSERT_EQUAL(val, 0.1f);
+    result = strToFloat("1e39", 4, &val);
+    CU_ASSERT_EQUAL(result, 4);
+    CU_ASSERT(val > 0 && val - val != 0);
+    result = strToFloat("1.25", 3, &val);
+    CU_ASSERT_EQUAL(result, 3);
+    CU_ASSERT_EQUAL(val, 1.2f);
+    result = strToFloat("3.40282347e38", 13, &val);
+    CU_ASSERT_EQUAL(result, 13);
+    CU_ASSERT_EQUAL(val, FLT_MAX);
+    result = strToFloat("-3.40282347e38", 14, &val);
+    CU_ASSERT_EQUAL(val, -FLT_MAX);
 }
 
 static void test_compareStr() {
@@ -866,6 +915,7 @@ int main() {
             || (NULL == CU_add_test(pSuite, "strBaseToInt64", test_strBaseToInt64))
             || (NULL == CU_add_test(pSuite, "strBaseToUInt64", test_strBaseToUInt64))
             || (NULL == CU_add_test(pSuite, "strToDouble", test_strToDouble))
+            || (NULL == CU_add_test(pSuite, "strToFloat", test_strToFloat))
             || (NULL == CU_add_test(pSuite, "compareStr", test_compareStr))
             || (NULL == CU_add_test(pSuite, "compareStrAndNum", test_compareStrAndNum))
             || (NULL == CU_add_test(pSuite, "matchPattern", test_matchPattern))

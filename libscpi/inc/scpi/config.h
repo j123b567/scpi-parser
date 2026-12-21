@@ -252,12 +252,6 @@ extern "C" {
   #define SCPIDEFINE_isfinite(n)                        (!SCPIDEFINE_isnan((n)) && ((n) < INFINITY) && ((n) > -INFINITY))
 #endif
 
-#if HAVE_STRTOF
-  #define SCPIDEFINE_strtof(n, p)                       strtof((n), (p))
-#else
-  #define SCPIDEFINE_strtof(n, p)                       strtod((n), (p))
-#endif
-
 #if HAVE_ISNAN
   #define SCPIDEFINE_isnan(n)                           isnan((n))
 #else
