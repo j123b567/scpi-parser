@@ -361,8 +361,11 @@ static scpi_result_t TEST_Chanlst(scpi_t *context) {
                 }
                 /* increase index */
                 chanlst_idx++;
-            } while (SCPI_EXPR_OK == SCPI_ExprChannelListEntry(context, &channel_list_param, chanlst_idx, &is_range, values_from, values_to, MAXDIM, &dimensions));
+            } while (SCPI_EXPR_OK == (res = SCPI_ExprChannelListEntry(context, &channel_list_param, chanlst_idx, &is_range, values_from, values_to, MAXDIM, &dimensions)));
             /* while checks, whether incremented index is valid */
+            if (res != SCPI_EXPR_NO_MORE) {
+                return SCPI_RES_ERR;
+            }
         }
         /* do something at the end if needed */
         /* array[arr_idx].row = 0; */
