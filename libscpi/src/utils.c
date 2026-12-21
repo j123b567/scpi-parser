@@ -1334,7 +1334,7 @@ char * SCPI_dtostre(double __val, char * __s, size_t __ssize, unsigned char __pr
 
     if (decpt != 0) {
         s++;
-        s[0] = 'e';
+        s[0] = (__flags & SCPI_DTOSTRE_UPPERCASE) ? 'E' : 'e';
         s++;
         if (decpt != 0) {
             if (decpt > 0) {

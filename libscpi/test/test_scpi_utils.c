@@ -322,7 +322,7 @@ static void test_floatToStr() {
 
     for (i = 0; i < N; i++) {
         len = SCPI_FloatToStr(val[i], str, max);
-        sprintf(ref, "%g", val[i]);
+        sprintf(ref, "%G", val[i]);
         CU_ASSERT(len == strlen(ref));
         CU_ASSERT_STRING_EQUAL(str, ref);
     }
@@ -347,7 +347,7 @@ static void test_doubleToStr() {
 
     for (i = 0; i < N; i++) {
         len = SCPI_DoubleToStr(val[i], str, max);
-        sprintf(ref, "%.15lg", val[i]);
+        sprintf(ref, "%.15lG", val[i]);
         CU_ASSERT(len == strlen(ref));
         CU_ASSERT_STRING_EQUAL(str, ref);
     }

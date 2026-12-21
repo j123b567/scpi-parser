@@ -1591,14 +1591,14 @@ static void testResultFloat(void) {
     TEST_Result(Float, -128, "-128");
     TEST_Result(Float, 32767, "32767");
     TEST_Result(Float, -32768, "-32768");
-    TEST_Result(Float, 2147483647L, "2.14748e+09");
-    /* TEST_Result(Float, -2147483648, "-2.14748e+09"); bug in GCC */
-    TEST_Result(Float, -2147483647L, "-2.14748e+09");
-    TEST_Result(Float, 9223372036854775807LL, "9.22337e+18");
-    TEST_Result(Float, -9223372036854775807LL, "-9.22337e+18");
+    TEST_Result(Float, 2147483647L, "2.14748E+09");
+    /* TEST_Result(Float, -2147483648, "-2.14748E+09"); bug in GCC */
+    TEST_Result(Float, -2147483647L, "-2.14748E+09");
+    TEST_Result(Float, 9223372036854775807LL, "9.22337E+18");
+    TEST_Result(Float, -9223372036854775807LL, "-9.22337E+18");
 
-    TEST_Result(Float, 1.256e-17, "1.256e-17");
-    TEST_Result(Float, -1.256e-17, "-1.256e-17");
+    TEST_Result(Float, 1.256e-17, "1.256E-17");
+    TEST_Result(Float, -1.256e-17, "-1.256E-17");
 }
 
 static void testResultDouble(void) {
@@ -1611,13 +1611,13 @@ static void testResultDouble(void) {
     TEST_Result(Double, 2147483647, "2147483647");
     /* TEST_Result(Double, -2147483648, "-2147483648"); bug in GCC */
     TEST_Result(Double, -2147483647, "-2147483647");
-    /* TEST_Result(Double, 9223372036854775807LL, "9.22337203685478e+18"); */
-    /* TEST_Result(Double, -9223372036854775807LL, "-9.22337203685478e+18"); */
-    TEST_Result(Double, 9223372036854700000LL, "9.2233720368547e+18");
-    TEST_Result(Double, -9223372036854700000LL, "-9.2233720368547e+18");
+    /* TEST_Result(Double, 9223372036854775807LL, "9.22337203685478E+18"); */
+    /* TEST_Result(Double, -9223372036854775807LL, "-9.22337203685478E+18"); */
+    TEST_Result(Double, 9223372036854700000LL, "9.2233720368547E+18");
+    TEST_Result(Double, -9223372036854700000LL, "-9.2233720368547E+18");
 
-    TEST_Result(Double, 1.256e-17, "1.256e-17");
-    TEST_Result(Double, -1.256e-17, "-1.256e-17");
+    TEST_Result(Double, 1.256e-17, "1.256E-17");
+    TEST_Result(Double, -1.256e-17, "-1.256E-17");
 }
 
 static void testResultBool(void) {
@@ -1771,7 +1771,7 @@ static void testResultArray(void) {
     TEST_Result(ArrayFloatSWAPPED, float_arr, "#18" "CBA?" "CBA@");
 
     double double_arr[] = {76543217654321, 1234567891234567};
-    TEST_Result(ArrayDoubleASCII, double_arr, "76543217654321,1.23456789123457e+15");
+    TEST_Result(ArrayDoubleASCII, double_arr, "76543217654321,1.23456789123457E+15");
     TEST_Result(ArrayDoubleNORMAL, double_arr, "#216" "\x42\xd1\x67\x66\xd3\x16\x8c\x40" "\x43\x11\x8b\x54\xf2\x6e\xbc\x1c");
     TEST_Result(ArrayDoubleSWAPPED, double_arr, "#216" "\x40\x8c\x16\xd3\x66\x67\xd1\x42" "\x1c\xbc\x6e\xf2\x54\x8b\x11\x43");
 }
