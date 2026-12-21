@@ -232,9 +232,9 @@ scpi_bool_t SCPI_Parse(scpi_t * context, char * data, int len) {
             } else {
                 /* place undefined header with error */
                 /* calculate length of errorenous header and trim \r\n */
-                size_t r2 = r;
-                while (r2 > 0 && (data[r2 - 1] == '\r' || data[r2 - 1] == '\n')) r2--;
-                SCPI_ErrorPushEx(context, SCPI_ERROR_UNDEFINED_HEADER, data, r2);
+                size_t r2 = data + r - state->programHeader.ptr;
+                while (r2 > 0 && (state->programHeader.ptr[r2 - 1] == '\r' || state->programHeader.ptr[r2 - 1] == '\n')) r2--;
+                SCPI_ErrorPushEx(context, SCPI_ERROR_UNDEFINED_HEADER, state->programHeader.ptr, r2);
                 result = FALSE;
             }
             if (state->programHeader.ptr[0] != '*') {
