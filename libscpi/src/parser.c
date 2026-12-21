@@ -231,10 +231,12 @@ scpi_bool_t SCPI_Parse(scpi_t * context, char * data, int len) {
                 result &= processCommand(context);
             } else {
                 /* place undefined header with error */
-                /* calculate length of errorenous header and trim \r\n */
-                size_t r2 = data + r - state->programHeader.ptr;
-                while (r2 > 0 && (state->programHeader.ptr[r2 - 1] == '\r' || state->programHeader.ptr[r2 - 1] == '\n')) r2--;
-                SCPI_ErrorPushEx(context, SCPI_ERROR_UNDEFINED_HEADER, state->programHeader.ptr, r2);
+                /* calculate length of errorenous header and trim separators */
+                char * header = state->programHeader.ptr;
+                size_t r2 = data + r - header;
+                while (r2 > 0 && (header[r2 - 1] == '\r' || header[r2 - 1] == '\n'
+                        || header[r2 - 1] == ';' || header[r2 - 1] == ' ' || header[r2 - 1] == '\t')) r2--;
+                SCPI_ErrorPushEx(context, SCPI_ERROR_UNDEFINED_HEADER, header, r2);
                 result = FALSE;
             }
             if (state->programHeader.ptr[0] != '*') {

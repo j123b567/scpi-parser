@@ -506,7 +506,7 @@ static void testIEEE4882(void) {
 #endif /* USE_DEVICE_DEPENDENT_ERROR_INFORMATION */
     scpi_context.interface->control = SCPI_Control;
 
-    TEST_IEEE4882("TEST:NEST:A?;   XX 1\r\n", "10\r\n");
+    TEST_IEEE4882("TEST:NEST:A?;   XX 1 ;B?\r\n", "10;20\r\n");
 #if USE_DEVICE_DEPENDENT_ERROR_INFORMATION
     TEST_IEEE4882("SYST:ERR:NEXT?\r\n", "-113,\"Undefined header;TEST:NEST:XX 1\"\r\n");
 #else /* USE_DEVICE_DEPENDENT_ERROR_INFORMATION */
