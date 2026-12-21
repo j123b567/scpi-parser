@@ -631,6 +631,7 @@ scpi_bool_t compareStr(const char * str1, size_t len1, const char * str2, size_t
 scpi_bool_t compareStrAndNum(const char * str1, size_t len1, const char * str2, size_t len2, int32_t * num) {
     scpi_bool_t result = FALSE;
     size_t i;
+    int32_t tmpNum = 0;
 
     if (len2 < len1) {
         return FALSE;
@@ -639,25 +640,15 @@ scpi_bool_t compareStrAndNum(const char * str1, size_t len1, const char * str2, 
     if (SCPIDEFINE_strncasecmp(str1, str2, len1) == 0) {
         result = TRUE;
 
-        if (num) {
-            if (len1 == len2) {
-                /* *num = 1; */
-            } else {
-                int32_t tmpNum;
-                i = len1 + strBaseToInt32(str2 + len1, len2 - len1, &tmpNum, 10);
-                if (i != len2) {
-                    result = FALSE;
-                } else {
-                    *num = tmpNum;
-                }
+        for (i = len1; i < len2; i++) {
+            if (!isdigit((int) str2[i]) || tmpNum > (0x7FFFFFFFL - (str2[i] - '0')) / 10) {
+                result = FALSE;
+                break;
             }
-        } else {
-            for (i = len1; i < len2; i++) {
-                if (!isdigit((int) str2[i])) {
-                    result = FALSE;
-                    break;
-                }
-            }
+            tmpNum = tmpNum * 10 + (str2[i] - '0');
+        }
+        if (result && num && len1 != len2) {
+            *num = tmpNum;
         }
     }
 

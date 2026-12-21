@@ -846,6 +846,9 @@ static void test_matchCommand() {
     TEST_MATCH_COMMAND2("OUTPut#[:MODulation#]:FM", "outp3:mod10:fm", TRUE, (3, 10)); /* test numeric parameter */
     TEST_MATCH_COMMAND2("OUTPut#[:MODulation#]:FM", "outp3:fm", TRUE, (3, -1)); /* test numeric parameter */
     TEST_MATCH_COMMAND2("OUTPut#[:MODulation#]:FM", "output:fm", TRUE, (-1, -1)); /* test numeric parameter */
+    TEST_MATCH_COMMAND2("OUTPut#:FM", "outp2147483647:fm", TRUE, (2147483647, -1));
+    CU_ASSERT_FALSE(matchCommand("OUTPut#:FM", "outp2147483648:fm", 17, values, 20, -1));
+    CU_ASSERT_FALSE(matchCommand("OUTPut#:FM", "outp99999999999:fm", 18, values, 20, -1));
 }
 
 static void test_composeCompoundCommand(void) {

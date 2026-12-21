@@ -130,6 +130,7 @@ static const scpi_command_t scpi_commands[] = {
     { .pattern = "TEST:TREEB?", .callback = test_treeB,},
     { .pattern = "TEST:NEST:A?", .callback = test_treeA,},
     { .pattern = "TEST:NEST:B?", .callback = test_treeB,},
+    { .pattern = "TEST:NUMbers#?", .callback = test_treeA,},
     { .pattern = "TEST:NEST:ERRor?", .callback = test_resultThenFail,},
 
     { .pattern = "STUB", .callback = SCPI_Stub,},
@@ -359,6 +360,8 @@ static void testErrorHandling(void) {
     }
     TEST_ERROR("*IDN?\r\n", "MA,IN,0,VER\r\n", TRUE, 0);
     TEST_ERROR("TEST:NEST:A?;XX;B?\r\n", "10;20\r\n", FALSE, SCPI_ERROR_UNDEFINED_HEADER);
+    TEST_ERROR("TEST:NUM2147483647?\r\n", "10\r\n", TRUE, 0);
+    TEST_ERROR("TEST:NUM2147483648?\r\n", "", FALSE, SCPI_ERROR_UNDEFINED_HEADER);
     TEST_ERROR("TEST:NEST:ERR? 1\r\n", "30\r\n", FALSE, SCPI_ERROR_EXECUTION_ERROR);
     TEST_ERROR("TEST:NEST:ERR?;B?\r\n", "30;20\r\n", FALSE, SCPI_ERROR_MISSING_PARAMETER);
     TEST_ERROR("*ESE 32;*ESE 256;*ESE?\r\n", "32\r\n", FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
