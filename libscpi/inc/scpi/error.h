@@ -75,7 +75,7 @@ extern "C" {
     XE(SCPI_ERROR_HEADER_SEPARATOR,             -111, "Header separator error")                       \
     XE(SCPI_ERROR_PRG_MNEMONIC_TOO_LONG,        -112, "Program mnemonic too long")                    \
     X(SCPI_ERROR_UNDEFINED_HEADER,              -113, "Undefined header")                             \
-    XE(SCPI_ERROR_HEADER_SUFFIX_OUTOFRANGE,     -114, "Header suffix out of range")                   \
+    X(SCPI_ERROR_HEADER_SUFFIX_OUTOFRANGE,      -114, "Header suffix out of range")                   \
     XE(SCPI_ERROR_UNEXP_NUM_OF_PARAMETER,       -115, "Unexpected number of parameters")              \
     XE(SCPI_ERROR_NUMERIC_DATA_ERROR,           -120, "Numeric data error")                           \
     XE(SCPI_ERROR_INVAL_CHAR_IN_NUMBER,         -121, "Invalid character in number")                  \

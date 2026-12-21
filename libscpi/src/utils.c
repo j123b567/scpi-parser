@@ -632,28 +632,32 @@ scpi_bool_t compareStr(const char * str1, size_t len1, const char * str2, size_t
  * @param len1
  * @param str2
  * @param len2
- * @return TRUE if strings match
+ * @return MATCH_OK if strings match, MATCH_SUFFIX_OUT_OF_RANGE if the number
+ *         does not fit int32_t, MATCH_NONE otherwise
  */
-scpi_bool_t compareStrAndNum(const char * str1, size_t len1, const char * str2, size_t len2, int32_t * num) {
-    scpi_bool_t result = FALSE;
+match_result_t compareStrAndNum(const char * str1, size_t len1, const char * str2, size_t len2, int32_t * num) {
+    match_result_t result = MATCH_NONE;
     size_t i;
     int32_t tmpNum = 0;
 
     if (len2 < len1) {
-        return FALSE;
+        return MATCH_NONE;
     }
 
     if (SCPIDEFINE_strncasecmp(str1, str2, len1) == 0) {
-        result = TRUE;
+        result = MATCH_OK;
 
         for (i = len1; i < len2; i++) {
-            if (!isdigit((int) str2[i]) || tmpNum > (0x7FFFFFFFL - (str2[i] - '0')) / 10) {
-                result = FALSE;
-                break;
+            if (!isdigit((int) str2[i])) {
+                return MATCH_NONE;
             }
-            tmpNum = tmpNum * 10 + (str2[i] - '0');
+            if (tmpNum > (0x7FFFFFFFL - (str2[i] - '0')) / 10) {
+                result = MATCH_SUFFIX_OUT_OF_RANGE;
+            } else {
+                tmpNum = tmpNum * 10 + (str2[i] - '0');
+            }
         }
-        if (result && num && len1 != len2) {
+        if ((result == MATCH_OK) && num && len1 != len2) {
             *num = tmpNum;
         }
     }
@@ -739,24 +743,28 @@ static size_t cmdSeparatorPos(const char * cmd, size_t len) {
  * @param pattern_len
  * @param str
  * @param str_len
- * @return
+ * @return result of compareStrAndNum for numeric patterns, MATCH_OK or MATCH_NONE otherwise
  */
-scpi_bool_t matchPattern(const char * pattern, size_t pattern_len, const char * str, size_t str_len, int32_t * num) {
+match_result_t matchPattern(const char * pattern, size_t pattern_len, const char * str, size_t str_len, int32_t * num) {
     int pattern_sep_pos_short;
 
     if ((pattern_len > 0) && pattern[pattern_len - 1] == '#') {
         size_t new_pattern_len = pattern_len - 1;
+        match_result_t result;
 
         pattern_sep_pos_short = patternSeparatorShortPos(pattern, new_pattern_len);
 
-        return compareStrAndNum(pattern, new_pattern_len, str, str_len, num) ||
-                compareStrAndNum(pattern, pattern_sep_pos_short, str, str_len, num);
+        result = compareStrAndNum(pattern, new_pattern_len, str, str_len, num);
+        if (result == MATCH_NONE) {
+            result = compareStrAndNum(pattern, pattern_sep_pos_short, str, str_len, num);
+        }
+        return result;
     } else {
 
         pattern_sep_pos_short = patternSeparatorShortPos(pattern, pattern_len);
 
-        return compareStr(pattern, pattern_len, str, str_len) ||
-                compareStr(pattern, pattern_sep_pos_short, str, str_len);
+        return (compareStr(pattern, pattern_len, str, str_len) ||
+                compareStr(pattern, pattern_sep_pos_short, str, str_len)) ? MATCH_OK : MATCH_NONE;
     }
 }
 
@@ -765,13 +773,16 @@ scpi_bool_t matchPattern(const char * pattern, size_t pattern_len, const char * 
  * @param pattern eg. [:MEASure]:VOLTage:DC?
  * @param cmd - command
  * @param len - max search length
- * @return TRUE if pattern matches, FALSE otherwise
+ * @return MATCH_OK if pattern matches, MATCH_SUFFIX_OUT_OF_RANGE if it matches
+ *         except a numeric suffix out of range, MATCH_NONE otherwise
  */
-scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int32_t *numbers, size_t numbers_len, int32_t default_value) {
+match_result_t matchCommand(const char * pattern, const char * cmd, size_t len, int32_t *numbers, size_t numbers_len, int32_t default_value) {
 #define SKIP_PATTERN(n) do {pattern_ptr += (n);  pattern_len -= (n);} while(0)
 #define SKIP_CMD(n) do {cmd_ptr += (n);  cmd_len -= (n);} while(0)
 
-    scpi_bool_t result = FALSE;
+    match_result_t result = MATCH_NONE;
+    match_result_t suffix = MATCH_OK;
+    match_result_t match;
     int brackets = 0;
     int cmd_sep_pos = 0;
 
@@ -790,7 +801,7 @@ scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int
             cmd_len -= 1;
             pattern_len -= 1;
         } else {
-            return FALSE;
+            return MATCH_NONE;
         }
     }
 
@@ -809,7 +820,7 @@ scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int
             if (cmd_ptr[1] != '*') {
                 SKIP_CMD(1);
             } else {
-                return FALSE;
+                return MATCH_NONE;
             }
         }
     }
@@ -831,10 +842,14 @@ scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int
             number_ptr = NULL;
         }
 
-        if (matchPattern(pattern_ptr, pattern_sep_pos, cmd_ptr, cmd_sep_pos, number_ptr)) {
+        match = matchPattern(pattern_ptr, pattern_sep_pos, cmd_ptr, cmd_sep_pos, number_ptr);
+        if (match != MATCH_NONE) {
+            if (match == MATCH_SUFFIX_OUT_OF_RANGE) {
+                suffix = match;
+            }
             SKIP_PATTERN(pattern_sep_pos);
             SKIP_CMD(cmd_sep_pos);
-            result = TRUE;
+            result = MATCH_OK;
 
             /* command is complete */
             if ((pattern_len == 0) && (cmd_len == 0)) {
@@ -843,7 +858,7 @@ scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int
 
             /* pattern complete, but command not */
             if ((pattern_len == 0) && (cmd_len > 0)) {
-                result = FALSE;
+                result = MATCH_NONE;
                 break;
             }
 
@@ -872,7 +887,7 @@ scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int
                     }
                 }
                 if (pattern_len != 0) {
-                    result = FALSE;
+                    result = MATCH_NONE;
                 }
                 break; /* exist optional keyword, command is complete */
             }
@@ -907,7 +922,7 @@ scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int
                 /* brackets++; */
                 /* brackets--; */
             } else {
-                result = FALSE;
+                result = MATCH_NONE;
                 break;
             }
         } else {
@@ -922,13 +937,13 @@ scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int
                 /* brackets++; */
                 /* brackets--; */
             } else {
-                result = FALSE;
+                result = MATCH_NONE;
                 break;
             }
         }
     }
 
-    return result;
+    return (result == MATCH_OK) ? suffix : MATCH_NONE;
 #undef SKIP_PATTERN
 #undef SKIP_CMD
 }

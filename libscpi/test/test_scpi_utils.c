@@ -649,10 +649,12 @@ static void test_compareStrAndNum() {
     TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd12A", 7, -1, FALSE);
     TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcdB12", 7, -1, FALSE);
     TEST_COMPARE_STR_AND_NUM("abdd", 4, "abcd132", 7, -1, FALSE);
+    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd2147483648", 14, -1, MATCH_SUFFIX_OUT_OF_RANGE);
+    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd2147483648A", 15, -1, MATCH_NONE);
 }
 
 static void test_matchPattern() {
-    scpi_bool_t result;
+    match_result_t result;
 
 #define TEST_MATCH_PATTERN(p, s, r)                             \
     do {                                                        \
@@ -671,7 +673,7 @@ static void test_matchPattern() {
 }
 
 static void test_matchCommand() {
-    scpi_bool_t result;
+    match_result_t result;
     int32_t values[20];
     char empty[1] = {'\0'};
 
@@ -870,8 +872,11 @@ static void test_matchCommand() {
     TEST_MATCH_COMMAND2("OUTPut#[:MODulation#]:FM", "outp3:fm", TRUE, (3, -1)); /* test numeric parameter */
     TEST_MATCH_COMMAND2("OUTPut#[:MODulation#]:FM", "output:fm", TRUE, (-1, -1)); /* test numeric parameter */
     TEST_MATCH_COMMAND2("OUTPut#:FM", "outp2147483647:fm", TRUE, (2147483647, -1));
-    CU_ASSERT_FALSE(matchCommand("OUTPut#:FM", "outp2147483648:fm", 17, values, 20, -1));
-    CU_ASSERT_FALSE(matchCommand("OUTPut#:FM", "outp99999999999:fm", 18, values, 20, -1));
+    CU_ASSERT_EQUAL(matchCommand("OUTPut#:FM", "outp2147483648:fm", 17, values, 20, -1), MATCH_SUFFIX_OUT_OF_RANGE);
+    CU_ASSERT_EQUAL(matchCommand("OUTPut#:FM", "outp99999999999:fm", 18, values, 20, -1), MATCH_SUFFIX_OUT_OF_RANGE);
+    CU_ASSERT_EQUAL(matchCommand("OUTPut#:FM", "outp99999999999:am", 18, values, 20, -1), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("OUTPut#:FM", "outp99999999999a:fm", 19, values, 20, -1), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("OUTPut#[:MODulation#]:FM", "outp:mod99999999999:fm", 22, values, 20, -1), MATCH_SUFFIX_OUT_OF_RANGE);
 }
 
 static void test_composeCompoundCommand(void) {
