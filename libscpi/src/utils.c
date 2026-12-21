@@ -844,7 +844,7 @@ scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int
             /* command complete, but pattern not */
             if (cmd_len == 0) {
                 /* verify all subsequent pattern parts are also optional */
-                while (pattern_len) {
+                while (pattern_len > 0) {
                     pattern_sep_pos = patternSeparatorPos(pattern_ptr, pattern_len);
                     switch (pattern_ptr[pattern_sep_pos]) {
                         case '[':
