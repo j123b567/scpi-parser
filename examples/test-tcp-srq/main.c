@@ -186,7 +186,7 @@ static int waitServer(user_data_t * user_data) {
         FD_SET(user_data->io, &user_data->fds);
     }
 
-    if (user_data->io_listen >= 0) {
+    if ((user_data->io_listen >= 0) && (user_data->io < 0)) {
         FD_SET(user_data->io_listen, &user_data->fds);
     }
 
@@ -194,7 +194,7 @@ static int waitServer(user_data_t * user_data) {
         FD_SET(user_data->control_io, &user_data->fds);
     }
 
-    if (user_data->control_io_listen >= 0) {
+    if ((user_data->control_io_listen >= 0) && (user_data->control_io < 0)) {
         FD_SET(user_data->control_io_listen, &user_data->fds);
     }
 
