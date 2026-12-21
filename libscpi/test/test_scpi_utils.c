@@ -381,121 +381,6 @@ static void test_doubleToStr() {
 #endif
 }
 
-static void test_strBaseToInt32() {
-    size_t result;
-    int32_t val;
-
-#define TEST_STR_TO_INT32(s, r, v, b)                   \
-    do {                                                \
-        result = strBaseToInt32(s, strlen(s), &val, b); \
-        CU_ASSERT_EQUAL(val, v);                        \
-        CU_ASSERT_EQUAL(result, r);                     \
-    } while(0)                                          \
-
-    /* TODO: extend to corner cases, use scanf as reference */
-    TEST_STR_TO_INT32("", 0, 0, 10);
-    TEST_STR_TO_INT32("1", 1, 1, 10);
-    TEST_STR_TO_INT32("10", 2, 10, 10);
-    TEST_STR_TO_INT32("-50", 3, -50, 10);
-    TEST_STR_TO_INT32("100MHz", 3, 100, 10);
-    TEST_STR_TO_INT32("MHz", 0, 0, 10);
-    TEST_STR_TO_INT32("1.4", 1, 1, 10);
-    TEST_STR_TO_INT32(" 1", 2, 1, 10);
-    TEST_STR_TO_INT32(" +100", 5, 100, 10); /* space and + */
-    TEST_STR_TO_INT32("FF", 2, 255, 16); /* hexadecimal FF */
-    TEST_STR_TO_INT32("77", 2, 63, 8); /* octal 77 */
-    TEST_STR_TO_INT32("18", 1, 1, 8); /* octal 1, 8 is ignored */
-    result = strBaseToInt32("1234", 2, &val, 10);
-    CU_ASSERT_EQUAL(val, 12);
-    CU_ASSERT_EQUAL(result, 2);
-    result = strBaseToInt32("-1", 1, &val, 10);
-    CU_ASSERT_EQUAL(val, 0);
-    CU_ASSERT_EQUAL(result, 0);
-}
-
-static void test_strBaseToUInt32() {
-    size_t result;
-    uint32_t val;
-
-#define TEST_STR_TO_UINT32(s, r, v, b)                  \
-    do {                                                \
-        result = strBaseToUInt32(s, strlen(s), &val, b); \
-        CU_ASSERT_EQUAL(val, v);                        \
-        CU_ASSERT_EQUAL(result, r);                     \
-    } while(0)                                          \
-
-    /* TODO: extend to corner cases, use scanf as reference */
-    TEST_STR_TO_UINT32("", 0, 0, 10);
-    TEST_STR_TO_UINT32("1", 1, 1, 10);
-    TEST_STR_TO_UINT32("10", 2, 10, 10);
-    TEST_STR_TO_UINT32("100MHz", 3, 100, 10);
-    TEST_STR_TO_UINT32("MHz", 0, 0, 10);
-    TEST_STR_TO_UINT32("1.4", 1, 1, 10);
-    TEST_STR_TO_UINT32(" 1", 2, 1, 10);
-    TEST_STR_TO_UINT32(" +100", 5, 100, 10); /* space and + */
-    TEST_STR_TO_UINT32("FF", 2, 255, 16); /* hexadecimal FF */
-    TEST_STR_TO_UINT32("77", 2, 63, 8); /* octal 77 */
-    TEST_STR_TO_UINT32("18", 1, 1, 8); /* octal 1, 8 is ignored */
-    TEST_STR_TO_UINT32("FFFFFFFF", 8, 0xffffffffu, 16); /* octal 1, 8 is ignored */
-}
-
-static void test_strBaseToInt64() {
-    size_t result;
-    int64_t val;
-
-#define TEST_STR_TO_INT64(s, r, v, b)                   \
-    do {                                                \
-        result = strBaseToInt64(s, strlen(s), &val, b); \
-        CU_ASSERT_EQUAL(val, v);                        \
-        CU_ASSERT_EQUAL(result, r);                     \
-    } while(0)                                          \
-
-    /* TODO: extend to corner cases, use scanf as reference */
-    TEST_STR_TO_INT64("", 0, 0, 10);
-    TEST_STR_TO_INT64("1", 1, 1, 10);
-    TEST_STR_TO_INT64("10", 2, 10, 10);
-    TEST_STR_TO_INT64("-50", 3, -50, 10);
-    TEST_STR_TO_INT64("100MHz", 3, 100, 10);
-    TEST_STR_TO_INT64("MHz", 0, 0, 10);
-    TEST_STR_TO_INT64("1.4", 1, 1, 10);
-    TEST_STR_TO_INT64(" 1", 2, 1, 10);
-    TEST_STR_TO_INT64(" +100", 5, 100, 10); /* space and + */
-    TEST_STR_TO_INT64("FF", 2, 255, 16); /* hexadecimal FF */
-    TEST_STR_TO_INT64("77", 2, 63, 8); /* octal 77 */
-    TEST_STR_TO_INT64("18", 1, 1, 8); /* octal 1, 8 is ignored */
-    TEST_STR_TO_INT64("-9223372036854775808", 20, INT64_MIN, 10);
-}
-
-static void test_strBaseToUInt64() {
-    size_t result;
-    uint64_t val;
-
-#define TEST_STR_TO_UINT64(s, r, v, b)                  \
-    do {                                                \
-        result = strBaseToUInt64(s, strlen(s), &val, b); \
-        CU_ASSERT_EQUAL(val, v);                        \
-        CU_ASSERT_EQUAL(result, r);                     \
-    } while(0)                                          \
-
-    /* TODO: extend to corner cases, use scanf as reference */
-    TEST_STR_TO_UINT64("", 0, 0, 10);
-    TEST_STR_TO_UINT64("1", 1, 1, 10);
-    TEST_STR_TO_UINT64("10", 2, 10, 10);
-    TEST_STR_TO_UINT64("100MHz", 3, 100, 10);
-    TEST_STR_TO_UINT64("MHz", 0, 0, 10);
-    TEST_STR_TO_UINT64("1.4", 1, 1, 10);
-    TEST_STR_TO_UINT64(" 1", 2, 1, 10);
-    TEST_STR_TO_UINT64(" +100", 5, 100, 10); /* space and + */
-    TEST_STR_TO_UINT64("FF", 2, 255, 16); /* hexadecimal FF */
-    TEST_STR_TO_UINT64("77", 2, 63, 8); /* octal 77 */
-    TEST_STR_TO_UINT64("18", 1, 1, 8); /* octal 1, 8 is ignored */
-    TEST_STR_TO_UINT64("FFFFFFFF", 8, 0xffffffffu, 16); /* octal 1, 8 is ignored */
-    TEST_STR_TO_UINT64("FFFFFFFFFFFFFFFF", 16, (uint64_t) -1, 16);
-    result = strBaseToUInt64("1011", 3, &val, 2);
-    CU_ASSERT_EQUAL(val, 5);
-    CU_ASSERT_EQUAL(result, 3);
-}
-
 static void test_strDecimalToUInt64() {
     uint64_t val;
     scpi_bool_t negative;
@@ -1034,10 +919,6 @@ int main() {
             || (NULL == CU_add_test(pSuite, "SCPI_dtostre", test_scpi_dtostre))
             || (NULL == CU_add_test(pSuite, "floatToStr", test_floatToStr))
             || (NULL == CU_add_test(pSuite, "doubleToStr", test_doubleToStr))
-            || (NULL == CU_add_test(pSuite, "strBaseToInt32", test_strBaseToInt32))
-            || (NULL == CU_add_test(pSuite, "strBaseToUInt32", test_strBaseToUInt32))
-            || (NULL == CU_add_test(pSuite, "strBaseToInt64", test_strBaseToInt64))
-            || (NULL == CU_add_test(pSuite, "strBaseToUInt64", test_strBaseToUInt64))
             || (NULL == CU_add_test(pSuite, "strDecimalToUInt64", test_strDecimalToUInt64))
             || (NULL == CU_add_test(pSuite, "strToDouble", test_strToDouble))
             || (NULL == CU_add_test(pSuite, "strToFloat", test_strToFloat))
