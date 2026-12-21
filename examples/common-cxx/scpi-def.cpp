@@ -412,14 +412,13 @@ const scpi_command_t scpi_commands[] = {
     {"SYSTem:ERRor:COUNt?", SCPI_SystemErrorCountQ, 0},
     {"SYSTem:VERSion?", SCPI_SystemVersionQ, 0},
 
-    //{"STATus:OPERation?", scpi_stub_callback, 0},
-    //{"STATus:OPERation:EVENt?", scpi_stub_callback, 0},
-    //{"STATus:OPERation:CONDition?", scpi_stub_callback, 0},
-    //{"STATus:OPERation:ENABle", scpi_stub_callback, 0},
-    //{"STATus:OPERation:ENABle?", scpi_stub_callback, 0},
+    {"STATus:OPERation[:EVENt]?", SCPI_StatusOperationEventQ, 0},
+    {"STATus:OPERation:CONDition?", SCPI_StatusOperationConditionQ, 0},
+    {"STATus:OPERation:ENABle", SCPI_StatusOperationEnable, 0},
+    {"STATus:OPERation:ENABle?", SCPI_StatusOperationEnableQ, 0},
 
     {"STATus:QUEStionable[:EVENt]?", SCPI_StatusQuestionableEventQ, 0},
-    //{"STATus:QUEStionable:CONDition?", scpi_stub_callback, 0},
+    {"STATus:QUEStionable:CONDition?", SCPI_StatusQuestionableConditionQ, 0},
     {"STATus:QUEStionable:ENABle", SCPI_StatusQuestionableEnable, 0},
     {"STATus:QUEStionable:ENABle?", SCPI_StatusQuestionableEnableQ, 0},
 
