@@ -1360,6 +1360,26 @@ static void testChannelList(void) {
     CU_ASSERT_EQUAL(errCode.error_code, expected_error_code);                           \
 }
 
+static void testParamIsValid(void) {
+    scpi_parameter_t param;
+    scpi_error_t errCode;
+
+    SCPI_CoreCls(&scpi_context);
+    scpi_context.input_count = 0;
+    scpi_context.param_list.lex_state.buffer = "";
+    scpi_context.param_list.lex_state.len = 0;
+    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;
+
+    CU_ASSERT_FALSE(SCPI_Parameter(&scpi_context, &param, FALSE));
+    CU_ASSERT_TRUE(SCPI_ParamIsValid(&param));
+    CU_ASSERT_EQUAL(SCPI_ErrorCount(&scpi_context), 0);
+
+    CU_ASSERT_FALSE(SCPI_Parameter(&scpi_context, &param, TRUE));
+    CU_ASSERT_FALSE(SCPI_ParamIsValid(&param));
+    SCPI_ErrorPop(&scpi_context, &errCode);
+    CU_ASSERT_EQUAL(errCode.error_code, SCPI_ERROR_MISSING_PARAMETER);
+}
+
 static void testParamNumber(void) {
     {
         scpi_number_t value;
@@ -2121,6 +2141,7 @@ int main() {
             || (NULL == CU_add_test(pSuite, "Numeric list", testNumericList))
             || (NULL == CU_add_test(pSuite, "Channel list", testChannelList))
             || (NULL == CU_add_test(pSuite, "SCPI_ParamNumber", testParamNumber))
+            || (NULL == CU_add_test(pSuite, "SCPI_ParamIsValid", testParamIsValid))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultInt8", testResultInt8))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultUInt8", testResultUInt8))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultInt16", testResultInt16))

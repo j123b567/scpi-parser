@@ -784,7 +784,8 @@ scpi_bool_t SCPI_Parameter(scpi_t * context, scpi_parameter_t * parameter, scpi_
         if (mandatory) {
             SCPI_ErrorPush(context, SCPI_ERROR_MISSING_PARAMETER);
         } else {
-            parameter->type = SCPI_TOKEN_PROGRAM_MNEMONIC; /* TODO: select something different */
+            /* marks missing optional parameter for SCPI_ParamIsValid */
+            parameter->type = SCPI_TOKEN_PROGRAM_MNEMONIC;
         }
         return FALSE;
     }
