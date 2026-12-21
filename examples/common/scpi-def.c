@@ -48,12 +48,26 @@ static scpi_result_t DMM_MeasureVoltageDcQ(scpi_t * context) {
 
     /* read first parameter if present */
     if (!SCPI_ParamNumber(context, scpi_special_numbers_def, &param1, FALSE)) {
-        /* do something, if parameter not present */
+        if (SCPI_ParamErrorOccurred(context)) {
+            return SCPI_RES_ERR;
+        }
+        /* parameter not present, use default */
+        param1.special = TRUE;
+        param1.content.tag = SCPI_NUM_DEF;
+        param1.unit = SCPI_UNIT_NONE;
+        param1.base = 10;
     }
 
     /* read second paraeter if present */
     if (!SCPI_ParamNumber(context, scpi_special_numbers_def, &param2, FALSE)) {
-        /* do something, if parameter not present */
+        if (SCPI_ParamErrorOccurred(context)) {
+            return SCPI_RES_ERR;
+        }
+        /* parameter not present, use default */
+        param2.special = TRUE;
+        param2.content.tag = SCPI_NUM_DEF;
+        param2.unit = SCPI_UNIT_NONE;
+        param2.base = 10;
     }
 
 
@@ -76,12 +90,26 @@ static scpi_result_t DMM_MeasureVoltageAcQ(scpi_t * context) {
 
     /* read first parameter if present */
     if (!SCPI_ParamNumber(context, scpi_special_numbers_def, &param1, FALSE)) {
-        /* do something, if parameter not present */
+        if (SCPI_ParamErrorOccurred(context)) {
+            return SCPI_RES_ERR;
+        }
+        /* parameter not present, use default */
+        param1.special = TRUE;
+        param1.content.tag = SCPI_NUM_DEF;
+        param1.unit = SCPI_UNIT_NONE;
+        param1.base = 10;
     }
 
     /* read second paraeter if present */
     if (!SCPI_ParamNumber(context, scpi_special_numbers_def, &param2, FALSE)) {
-        /* do something, if parameter not present */
+        if (SCPI_ParamErrorOccurred(context)) {
+            return SCPI_RES_ERR;
+        }
+        /* parameter not present, use default */
+        param2.special = TRUE;
+        param2.content.tag = SCPI_NUM_DEF;
+        param2.unit = SCPI_UNIT_NONE;
+        param2.base = 10;
     }
 
 
