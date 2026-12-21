@@ -1883,6 +1883,11 @@ static void testErrorQueueZeroSize(void) {
             "MA", "IN", NULL, "VER", buffer, sizeof (buffer), queue, 0);
     SCPI_ErrorPushEx(&context, SCPI_ERROR_UNDEFINED_HEADER, "info", 4);
     CU_ASSERT_EQUAL(SCPI_ErrorCount(&context), 0);
+
+    SCPI_Init(&context, scpi_commands, &scpi_interface, scpi_units_def,
+            "MA", "IN", NULL, "VER", buffer, sizeof (buffer), queue, -1);
+    SCPI_ErrorPushEx(&context, SCPI_ERROR_UNDEFINED_HEADER, "info", 4);
+    CU_ASSERT_EQUAL(SCPI_ErrorCount(&context), 0);
 }
 
 static void testErrorEsrBits(void) {

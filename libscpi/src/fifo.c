@@ -37,7 +37,7 @@ void fifo_init(scpi_fifo_t * fifo, scpi_error_t * data, int16_t size) {
     fifo->rd = 0;
     fifo->count = 0;
     fifo->data = data;
-    fifo->size = size;
+    fifo->size = size < 0 ? 0 : size;
 }
 
 /**
