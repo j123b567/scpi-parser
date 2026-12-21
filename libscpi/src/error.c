@@ -101,6 +101,9 @@ void SCPI_ErrorClear(scpi_t * context) {
 
 /**
  * Pop error from queue
+ * Release the error by SCPI_ErrorFree before the error queue is used again.
+ * With the circular error info heap, errors must be freed in the order they
+ * were popped.
  * @param context - scpi context
  * @param error
  * @return
@@ -113,6 +116,22 @@ scpi_bool_t SCPI_ErrorPop(scpi_t * context, scpi_error_t * error) {
     SCPI_ErrorEmitEmpty(context);
 
     return TRUE;
+}
+
+/**
+ * Free device dependent information of error returned by SCPI_ErrorPop
+ * @param context - scpi context
+ * @param error
+ */
+void SCPI_ErrorFree(scpi_t * context, scpi_error_t * error) {
+#if USE_DEVICE_DEPENDENT_ERROR_INFORMATION
+    if (!error || !context) return;
+    SCPIDEFINE_free(&context->error_info_heap, error->device_dependent_info, FALSE);
+    error->device_dependent_info = NULL;
+#else
+    (void) context;
+    (void) error;
+#endif
 }
 
 /**

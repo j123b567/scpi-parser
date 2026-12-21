@@ -1962,6 +1962,7 @@ static void testErrorEsrBits(void) {
 
 static void testErrorQueue(void) {
     scpi_error_t val;
+    int i;
     SCPI_ErrorPush(NULL, -1);
     SCPI_ErrorClear(&scpi_context);
     CU_ASSERT_EQUAL(SCPI_ErrorCount(&scpi_context), 0);
@@ -1993,6 +1994,15 @@ static void testErrorQueue(void) {
     SCPI_ErrorPop(&scpi_context, &val);
     CU_ASSERT_EQUAL(val.error_code, 0);
     CU_ASSERT_EQUAL(SCPI_ErrorCount(&scpi_context), 0);
+
+    for (i = 0; i < 100; i++) {
+        SCPI_ErrorPushEx(&scpi_context, -1, "info", 4);
+        SCPI_ErrorPop(&scpi_context, &val);
+#if USE_DEVICE_DEPENDENT_ERROR_INFORMATION
+        CU_ASSERT_STRING_EQUAL(val.device_dependent_info, "info");
+#endif
+        SCPI_ErrorFree(&scpi_context, &val);
+    }
 
     SCPI_ErrorClear(&scpi_context);
 }
