@@ -261,6 +261,9 @@ static scpi_result_t TEST_Chanlst(scpi_t *context) {
                         return SCPI_RES_ERR;
                     }
                 } else if (is_range == TRUE) {
+                    if (dimensions != 1 && dimensions != 2) {
+                        return SCPI_RES_ERR;
+                    }
                     if (values_from[0] > values_to[0]) {
                         dir_row = -1; /* we have to decrement from values_from */
                     } else { /* if (values_from[0] < values_to[0]) */
