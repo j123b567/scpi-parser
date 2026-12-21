@@ -1564,6 +1564,9 @@ static void testNumberToStr(void) {
     TEST_SCPI_NumberToStr(FALSE, 10.5, SCPI_UNIT_NONE, "10.5");
     TEST_SCPI_NumberToStr(FALSE, 10.5, SCPI_UNIT_VOLT, "10.5 V");
     TEST_SCPI_NumberToStr(TRUE, SCPI_NUM_DEF, SCPI_UNIT_NONE, "DEFault");
+    TEST_SCPI_NumberToStr(TRUE, SCPI_NUM_INF, SCPI_UNIT_NONE, "9.9E+37");
+    TEST_SCPI_NumberToStr(TRUE, SCPI_NUM_NINF, SCPI_UNIT_NONE, "-9.9E+37");
+    TEST_SCPI_NumberToStr(TRUE, SCPI_NUM_NAN, SCPI_UNIT_NONE, "9.91E+37");
 
     {
         scpi_number_t number;

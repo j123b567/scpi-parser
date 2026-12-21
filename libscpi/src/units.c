@@ -35,6 +35,7 @@
  *
  */
 
+#include <math.h>
 #include <string.h>
 #include "scpi/parser.h"
 #include "scpi/units.h"
@@ -483,6 +484,16 @@ size_t SCPI_NumberToStr(scpi_t * context, const scpi_choice_def_t * special, scp
     }
 
     if (value->special) {
+        switch (value->content.tag) {
+            case SCPI_NUM_INF:
+                return SCPI_DoubleToStr(INFINITY, str, len);
+            case SCPI_NUM_NINF:
+                return SCPI_DoubleToStr(-INFINITY, str, len);
+            case SCPI_NUM_NAN:
+                return SCPI_DoubleToStr(NAN, str, len);
+            default:
+                break;
+        }
         if (SCPI_ChoiceToName(special, value->content.tag, &type)) {
             strncpy(str, type, len);
             result = SCPIDEFINE_strnlen(str, len - 1);
