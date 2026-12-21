@@ -58,7 +58,8 @@ extern "C" {
     /* Using X-Macro technique to define everything once
      * http://en.wikipedia.org/wiki/X_Macro
      *
-     * X macro is for minimal set of errors for library itself
+     * X macro is for minimal set of errors: errors reported by the library itself
+     * and message exchange protocol errors (IEEE 488.2 6.5, SCPI-99 21.8.12)
      * XE macro is for full set of SCPI errors available to user application
      */
 #define LIST_OF_ERRORS \
@@ -174,11 +175,11 @@ extern "C" {
     XE(SCPI_ERROR_FRAMING_ERROR_IN_CMD_MSG,     -362, "Framing error in program message")             \
     X(SCPI_ERROR_INPUT_BUFFER_OVERRUN,          -363, "Input buffer overrun")                         \
     XE(SCPI_ERROR_TIME_OUT,                     -365, "Time out error")                               \
-    XE(SCPI_ERROR_QUERY_ERROR,                  -400, "Query error")                                  \
+    X(SCPI_ERROR_QUERY_ERROR,                   -400, "Query error")                                  \
     X(SCPI_ERROR_QUERY_INTERRUPTED,             -410, "Query INTERRUPTED")                            \
-    XE(SCPI_ERROR_QUERY_UNTERMINATED,           -420, "Query UNTERMINATED")                           \
-    XE(SCPI_ERROR_QUERY_DEADLOCKED,             -430, "Query DEADLOCKED")                             \
-    XE(SCPI_ERROR_QUERY_UNTERM_INDEF_RESP,      -440, "Query UNTERMINATED after indefinite response") \
+    X(SCPI_ERROR_QUERY_UNTERMINATED,            -420, "Query UNTERMINATED")                           \
+    X(SCPI_ERROR_QUERY_DEADLOCKED,              -430, "Query DEADLOCKED")                             \
+    X(SCPI_ERROR_QUERY_UNTERM_INDEF_RESP,       -440, "Query UNTERMINATED after indefinite response") \
     XE(SCPI_ERROR_POWER_ON,                     -500, "Power on")                                     \
     XE(SCPI_ERROR_USER_REQUEST,                 -600, "User request")                                 \
     XE(SCPI_ERROR_REQUEST_CONTROL,              -700, "Request control")                              \
