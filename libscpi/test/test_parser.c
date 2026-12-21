@@ -80,6 +80,14 @@ static scpi_result_t test_resultThenFail(scpi_t* context) {
     return SCPI_RES_OK;
 }
 
+static scpi_result_t test_shortBlock(scpi_t* context) {
+
+    SCPI_ResultArbitraryBlockHeader(context, 5);
+    SCPI_ResultArbitraryBlockData(context, "AB", 2);
+
+    return SCPI_RES_OK;
+}
+
 static double test_sample_received = NAN;
 
 static scpi_result_t SCPI_Sample(scpi_t * context) {
@@ -132,6 +140,7 @@ static const scpi_command_t scpi_commands[] = {
     { .pattern = "TEST:NEST:B?", .callback = test_treeB,},
     { .pattern = "TEST:NUMbers#?", .callback = test_treeA,},
     { .pattern = "TEST:NEST:ERRor?", .callback = test_resultThenFail,},
+    { .pattern = "TEST:SHORTblock?", .callback = test_shortBlock,},
 
     { .pattern = "STUB", .callback = SCPI_Stub,},
     { .pattern = "STUB?", .callback = SCPI_StubQ,},
@@ -384,6 +393,7 @@ static void testErrorHandling(void) {
     TEST_ERROR("TEST:EMPTY?;TREEA?\n", "10" SCPI_LINE_ENDING, TRUE, 0);
     TEST_ERROR("TEST:EMPTY?\n", "", TRUE, 0);
     TEST_ERROR("TEST:TREEA?;EMPTY?;TREEA?\n", "10;10" SCPI_LINE_ENDING, TRUE, 0);
+    TEST_ERROR("TEST:SHORT?\n", "#15AB" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_SYSTEM_ERROR);
     TEST_ERROR("ABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJ"
             "ABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJ"
             "ABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJ\r\n",

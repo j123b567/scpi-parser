@@ -145,6 +145,9 @@ static scpi_bool_t processCommand(scpi_t * context) {
             result = FALSE;
         } else if (context->cmd_error) {
             result = FALSE;
+        } else if (context->arbitrary_remaining > 0) {
+            SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
+            result = FALSE;
         }
         if (context->output_count > 0 || context->arbitrary_remaining > 0) {
             context->first_output = FALSE;
