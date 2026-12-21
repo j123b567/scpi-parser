@@ -185,6 +185,7 @@ void SCPI_RegSet(scpi_t * context, scpi_reg_name_t name, scpi_reg_val_t val) {
                 break;
             }
             case SCPI_REG_CLASS_EVEN:
+            case SCPI_REG_CLASS_ENAB:
             {
                 scpi_reg_val_t enable;
                 if(register_group.enable != SCPI_REG_NONE) {
@@ -193,7 +194,7 @@ void SCPI_RegSet(scpi_t * context, scpi_reg_name_t name, scpi_reg_val_t val) {
                     enable = 0xFFFF;
                 }
 
-                scpi_bool_t summary = (val & enable) != 0;
+                scpi_bool_t summary = (SCPI_RegGet(context, register_group.event) & enable) != 0;
 
                 name = register_group.parent_reg;
                 val = SCPI_RegGet(context, register_group.parent_reg);
@@ -231,7 +232,6 @@ void SCPI_RegSet(scpi_t * context, scpi_reg_name_t name, scpi_reg_val_t val) {
                 }
                 break;
             }
-            case SCPI_REG_CLASS_ENAB:
             case SCPI_REG_CLASS_NTR:
             case SCPI_REG_CLASS_PTR:
                 return;
