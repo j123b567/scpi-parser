@@ -695,6 +695,9 @@ size_t SCPI_ResultArbitraryBlockHeader(scpi_t * context, size_t len) {
     context->arbitrary_remaining = len;
     result  = writeDelimiter(context);
     result += writeData(context, block_header, header_len + 2);
+    if (len == 0) {
+        context->output_count++;
+    }
     return result;
 }
 
@@ -714,7 +717,7 @@ size_t SCPI_ResultArbitraryBlockData(scpi_t * context, const void * data, size_t
 
     context->arbitrary_remaining -= len;
 
-    if (context->arbitrary_remaining == 0) {
+    if (len > 0 && context->arbitrary_remaining == 0) {
         context->output_count++;
     }
 
