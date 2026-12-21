@@ -554,6 +554,11 @@ static void testIEEE4882(void) {
     TEST_IEEE4882_REG(SCPI_REG_OPER, 0);
     TEST_IEEE4882("STATus:OPERation:EVENt?\r\n", "0\r\n");
 
+    TEST_IEEE4882("*SRE 0;*CLS;STATus:QUEStionable:ENABle 256\r\n", "");
+    TEST_IEEE4882_REG_SET(SCPI_REG_QUES, 256);
+    TEST_IEEE4882("*STB?\r\n", "8\r\n");
+    TEST_IEEE4882("*CLS;STATus:QUEStionable:ENABle 0\r\n", "");
+
     TEST_IEEE4882("STUB\r\n", "");
     TEST_IEEE4882("STUB?\r\n", "0\r\n");
 
