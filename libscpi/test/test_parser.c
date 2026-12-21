@@ -859,6 +859,11 @@ static void testSCPI_ParamFloat(void) {
     TEST_ParamFloat("abcd", TRUE, 0, FALSE, SCPI_ERROR_DATA_TYPE_ERROR); /* Data type error */
     TEST_ParamFloat("10.5V", TRUE, 0, FALSE, SCPI_ERROR_SUFFIX_NOT_ALLOWED);
     TEST_ParamFloat("10V", TRUE, 0, FALSE, SCPI_ERROR_SUFFIX_NOT_ALLOWED);
+    TEST_ParamFloat("9.9e37", TRUE, 9.9e37f, TRUE, 0);
+    TEST_ParamFloat("9.91e37", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_ParamFloat("-1e39", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_ParamFloat("-9.9e37", TRUE, -9.9e37f, TRUE, 0);
+    TEST_ParamFloat("1e999", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
 }
 
 #define TEST_ParamDouble(data, mandatory, expected_value, expected_result, expected_error_code) \
@@ -896,6 +901,11 @@ static void testSCPI_ParamDouble(void) {
     TEST_ParamDouble("abcd", TRUE, 0, FALSE, SCPI_ERROR_DATA_TYPE_ERROR); /* Data type error */
     TEST_ParamDouble("10.5V", TRUE, 0, FALSE, SCPI_ERROR_SUFFIX_NOT_ALLOWED);
     TEST_ParamDouble("10V", TRUE, 0, FALSE, SCPI_ERROR_SUFFIX_NOT_ALLOWED);
+    TEST_ParamDouble("-9.9e37", TRUE, -9.9e37, TRUE, 0);
+    TEST_ParamDouble("9.91e37", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_ParamDouble("-1e38", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_ParamDouble("1e999", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_ParamDouble("9.9e37", TRUE, 9.9e37, TRUE, 0);
 }
 
 #define TEST_ParamCharacters(data, mandatory, expected_value, expected_result, expected_error_code) \
@@ -1145,6 +1155,7 @@ static void testNumericList(void) {
     TEST_NumericListInt("(1 2)", 1, FALSE, 0, 0, SCPI_EXPR_ERROR, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
 
     TEST_NumericListDouble("(1:2,5:6)", 0, TRUE, 1, 2, SCPI_EXPR_OK, 0);
+    TEST_NumericListDouble("(1:1e38)", 0, FALSE, 0, 0, SCPI_EXPR_ERROR, SCPI_ERROR_DATA_OUT_OF_RANGE);
     TEST_NumericListDouble("(1:2,5:6)", 1, TRUE, 5, 6, SCPI_EXPR_OK, 0);
     TEST_NumericListDouble("(1:2,5:6)", 2, FALSE, 0, 0, SCPI_EXPR_NO_MORE, 0);
 
@@ -1281,6 +1292,8 @@ static void testParamNumber(void) {
     TEST_ParamNumber("ninfinity", TRUE, TRUE, SCPI_NUM_NINF, 0, SCPI_UNIT_NONE, 10, TRUE, 0);
     TEST_ParamNumber("minc", TRUE, TRUE, SCPI_NUM_NUMBER, 0, SCPI_UNIT_NONE, 10, FALSE, SCPI_ERROR_ILLEGAL_PARAMETER_VALUE);
     TEST_ParamNumber("100 xyz", TRUE, FALSE, SCPI_NUM_NUMBER, 100, SCPI_UNIT_NONE, 10, FALSE, SCPI_ERROR_INVALID_SUFFIX);
+    TEST_ParamNumber("1e38", TRUE, FALSE, SCPI_NUM_NUMBER, 0, SCPI_UNIT_NONE, 10, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_ParamNumber("1e38 V", TRUE, FALSE, SCPI_NUM_NUMBER, 0, SCPI_UNIT_NONE, 10, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
 }
 
 #define TEST_Result(func, value, expected_result) \

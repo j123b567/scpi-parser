@@ -428,7 +428,7 @@ scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special
 
     switch (param.type) {
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
-            SCPI_ParamToDouble(context, &param, &(value->content.value));
+            result = SCPI_ParamToDouble(context, &param, &(value->content.value));
             break;
         case SCPI_TOKEN_HEXNUM:
             SCPI_ParamToDouble(context, &param, &(value->content.value));
@@ -444,9 +444,8 @@ scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special
             scpiLex_WhiteSpace(&state, &token);
             scpiLex_SuffixProgramData(&state, &token);
 
-            SCPI_ParamToDouble(context, &param, &(value->content.value));
-
-            result = transformNumber(context, token.ptr, token.len, value);
+            result = SCPI_ParamToDouble(context, &param, &(value->content.value))
+                    && transformNumber(context, token.ptr, token.len, value);
             break;
         case SCPI_TOKEN_PROGRAM_MNEMONIC:
             scpiLex_WhiteSpace(&state, &token);

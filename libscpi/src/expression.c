@@ -184,9 +184,9 @@ scpi_expr_result_t SCPI_ExprNumericListEntryDouble(scpi_t * context, scpi_parame
     res = SCPI_ExprNumericListEntry(context, param, index, &range, &paramFrom, &paramTo);
     if (res == SCPI_EXPR_OK) {
         *isRange = range;
-        SCPI_ParamToDouble(context, &paramFrom, valueFrom);
-        if (range) {
-            SCPI_ParamToDouble(context, &paramTo, valueTo);
+        if (!SCPI_ParamToDouble(context, &paramFrom, valueFrom)
+                || (range && !SCPI_ParamToDouble(context, &paramTo, valueTo))) {
+            res = SCPI_EXPR_ERROR;
         }
     }
 

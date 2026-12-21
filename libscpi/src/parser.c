@@ -940,6 +940,11 @@ scpi_bool_t SCPI_ParamToFloat(scpi_t * context, scpi_parameter_t * parameter, fl
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
             result = strToFloat(parameter->ptr, parameter->len, value) > 0 ? TRUE : FALSE;
+            /* SCPI-99 7.2 */
+            if (result && (*value > (float) 9.9e37 || *value < -(float) 9.9e37)) {
+                SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
+                result = FALSE;
+            }
             break;
         default:
             result = FALSE;
@@ -973,6 +978,11 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
             result = strToDouble(parameter->ptr, parameter->len, value) > 0 ? TRUE : FALSE;
+            /* SCPI-99 7.2 */
+            if (result && (*value > 9.9e37 || *value < -9.9e37)) {
+                SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
+                result = FALSE;
+            }
             break;
         default:
             result = FALSE;
@@ -999,7 +1009,7 @@ scpi_bool_t SCPI_ParamFloat(scpi_t * context, float * value, scpi_bool_t mandato
     result = SCPI_Parameter(context, &param, mandatory);
     if (result) {
         if (SCPI_ParamIsNumber(&param, FALSE)) {
-            SCPI_ParamToFloat(context, &param, value);
+            result = SCPI_ParamToFloat(context, &param, value);
         } else if (SCPI_ParamIsNumber(&param, TRUE)) {
             SCPI_ErrorPush(context, SCPI_ERROR_SUFFIX_NOT_ALLOWED);
             result = FALSE;
@@ -1030,7 +1040,7 @@ scpi_bool_t SCPI_ParamDouble(scpi_t * context, double * value, scpi_bool_t manda
     result = SCPI_Parameter(context, &param, mandatory);
     if (result) {
         if (SCPI_ParamIsNumber(&param, FALSE)) {
-            SCPI_ParamToDouble(context, &param, value);
+            result = SCPI_ParamToDouble(context, &param, value);
         } else if (SCPI_ParamIsNumber(&param, TRUE)) {
             SCPI_ErrorPush(context, SCPI_ERROR_SUFFIX_NOT_ALLOWED);
             result = FALSE;
