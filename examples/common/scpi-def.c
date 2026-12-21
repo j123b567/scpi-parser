@@ -136,7 +136,11 @@ static scpi_result_t DMM_ConfigureVoltageDc(scpi_t * context) {
 
     /* read second paraeter if present */
     if (!SCPI_ParamDouble(context, &param2, FALSE)) {
-        /* do something, if parameter not present */
+        if (SCPI_ParamErrorOccurred(context)) {
+            return SCPI_RES_ERR;
+        }
+        /* parameter not present, use default */
+        param2 = 0;
     }
 
     fprintf(stderr, "\tP1=%lf\r\n", param1);
