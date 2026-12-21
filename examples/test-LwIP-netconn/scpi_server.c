@@ -306,13 +306,12 @@ static int processIo(user_data_t * user_data) {
         goto fail2;
     }
 
-    netbuf_data(inbuf, (void**) &buf, &buflen);
-
-    if (buflen > 0) {
-        SCPI_Input(&scpi_context, buf, buflen);
-    } else {
-        /* goto fail2; */
-    }
+    do {
+        netbuf_data(inbuf, (void**) &buf, &buflen);
+        if (buflen > 0) {
+            SCPI_Input(&scpi_context, buf, buflen);
+        }
+    } while (netbuf_next(inbuf) >= 0);
 
     netbuf_delete(inbuf);
 
