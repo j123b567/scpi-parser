@@ -266,7 +266,7 @@ scpi_bool_t SCPI_Parse(scpi_t * context, char * data, int len) {
  * @param input_buffer
  * @param input_buffer_length
  * @param error_queue_data
- * @param error_queue_size
+ * @param error_queue_size at least 2 (SCPI-99 Vol.2 21.8.1)
  */
 void SCPI_Init(scpi_t * context,
         const scpi_command_t * commands,
