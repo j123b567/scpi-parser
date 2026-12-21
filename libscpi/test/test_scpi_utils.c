@@ -611,6 +611,7 @@ static void test_matchPattern() {
 static void test_matchCommand() {
     scpi_bool_t result;
     int32_t values[20];
+    char empty[1] = {'\0'};
 
 #define TEST_MATCH_COMMAND(p, s, r)                         \
     do {                                                        \
@@ -631,6 +632,8 @@ static void test_matchCommand() {
         }}                                                      \
     } while(0)                                                  \
 
+    TEST_MATCH_COMMAND("A?", empty, FALSE);
+    CU_ASSERT_EQUAL(matchCommand("A", empty + 1, 0, NULL, 0, 0), FALSE);
     TEST_MATCH_COMMAND("A", "a", TRUE);
     TEST_MATCH_COMMAND("Ab", "a", TRUE);
     TEST_MATCH_COMMAND("Ab", "ab", TRUE);
