@@ -798,6 +798,7 @@ scpi_bool_t SCPI_ParamIsNumber(scpi_parameter_t * parameter, scpi_bool_t suffixA
  * @return TRUE if succesful
  */
 static scpi_bool_t ParamSignToUInt32(scpi_t * context, scpi_parameter_t * parameter, uint32_t * value, scpi_bool_t sign) {
+    uint64_t value64;
 
     if (!value) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
@@ -813,11 +814,12 @@ static scpi_bool_t ParamSignToUInt32(scpi_t * context, scpi_parameter_t * parame
             return strBaseToUInt32(parameter->ptr, parameter->len, value, 2) > 0 ? TRUE : FALSE;
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
-            if (sign) {
-                return strBaseToInt32(parameter->ptr, parameter->len, (int32_t *) value, 10) > 0 ? TRUE : FALSE;
-            } else {
-                return strBaseToUInt32(parameter->ptr, parameter->len, value, 10) > 0 ? TRUE : FALSE;
+            (void) sign;
+            if (strDecimalToUInt64(parameter->ptr, parameter->len, &value64) > 0) {
+                *value = (uint32_t) value64;
+                return TRUE;
             }
+            return FALSE;
         default:
             return FALSE;
     }
@@ -847,11 +849,8 @@ static scpi_bool_t ParamSignToUInt64(scpi_t * context, scpi_parameter_t * parame
             return strBaseToUInt64(parameter->ptr, parameter->len, value, 2) > 0 ? TRUE : FALSE;
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
-            if (sign) {
-                return strBaseToInt64(parameter->ptr, parameter->len, (int64_t *) value, 10) > 0 ? TRUE : FALSE;
-            } else {
-                return strBaseToUInt64(parameter->ptr, parameter->len, value, 10) > 0 ? TRUE : FALSE;
-            }
+            (void) sign;
+            return strDecimalToUInt64(parameter->ptr, parameter->len, value) > 0 ? TRUE : FALSE;
         default:
             return FALSE;
     }

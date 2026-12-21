@@ -622,7 +622,17 @@ static void testIEEE4882(void) {
 static void testSCPI_ParamInt32(void) {
     TEST_ParamInt32("10", TRUE, 10, TRUE, 0);
     TEST_ParamInt32("", FALSE, 0, FALSE, 0);
-    TEST_ParamInt32("10.5", TRUE, 10, TRUE, 0); /* TODO: should be FALSE, -104 */
+    TEST_ParamInt32("10.5", TRUE, 11, TRUE, 0);
+    TEST_ParamInt32("10.4", TRUE, 10, TRUE, 0);
+    TEST_ParamInt32("1e1", TRUE, 10, TRUE, 0);
+    TEST_ParamInt32("1 E 1", TRUE, 10, TRUE, 0);
+    TEST_ParamInt32("2.6", TRUE, 3, TRUE, 0);
+    TEST_ParamInt32("15e-1", TRUE, 2, TRUE, 0);
+    TEST_ParamInt32("0.049e2", TRUE, 5, TRUE, 0);
+    TEST_ParamInt32("4e-2", TRUE, 0, TRUE, 0);
+    TEST_ParamInt32(".5", TRUE, 1, TRUE, 0);
+    TEST_ParamInt32("-2.5", TRUE, -3, TRUE, 0);
+    TEST_ParamInt32("-2.4", TRUE, -2, TRUE, 0);
     TEST_ParamInt32("#B101010", TRUE, 42, TRUE, 0);
     TEST_ParamInt32("#H101010", TRUE, 1052688, TRUE, 0);
     TEST_ParamInt32("#Q10", TRUE, 8, TRUE, 0);
@@ -661,7 +671,15 @@ static void testSCPI_ParamInt32(void) {
 static void testSCPI_ParamUInt32(void) {
     TEST_ParamUInt32("10", TRUE, 10, TRUE, 0);
     TEST_ParamUInt32("", FALSE, 0, FALSE, 0);
-    TEST_ParamUInt32("10.5", TRUE, 10, TRUE, 0); /* TODO: should be FALSE, -104 */
+    TEST_ParamUInt32("10.5", TRUE, 11, TRUE, 0);
+    TEST_ParamUInt32("10.4", TRUE, 10, TRUE, 0);
+    TEST_ParamUInt32("1e1", TRUE, 10, TRUE, 0);
+    TEST_ParamUInt32("1 E 1", TRUE, 10, TRUE, 0);
+    TEST_ParamUInt32("2.6", TRUE, 3, TRUE, 0);
+    TEST_ParamUInt32("15e-1", TRUE, 2, TRUE, 0);
+    TEST_ParamUInt32("0.049e2", TRUE, 5, TRUE, 0);
+    TEST_ParamUInt32("4e-2", TRUE, 0, TRUE, 0);
+    TEST_ParamUInt32(".5", TRUE, 1, TRUE, 0);
     TEST_ParamUInt32("#B101010", TRUE, 42, TRUE, 0);
     TEST_ParamUInt32("#H101010", TRUE, 1052688, TRUE, 0);
     TEST_ParamUInt32("#Q10", TRUE, 8, TRUE, 0);
@@ -700,7 +718,20 @@ static void testSCPI_ParamUInt32(void) {
 static void testSCPI_ParamInt64(void) {
     TEST_ParamInt64("10", TRUE, 10, TRUE, 0);
     TEST_ParamInt64("", FALSE, 0, FALSE, 0);
-    TEST_ParamInt64("10.5", TRUE, 10, TRUE, 0); /* TODO: should be FALSE, -104 */
+    TEST_ParamInt64("10.5", TRUE, 11, TRUE, 0);
+    TEST_ParamInt64("10.4", TRUE, 10, TRUE, 0);
+    TEST_ParamInt64("1e1", TRUE, 10, TRUE, 0);
+    TEST_ParamInt64("1 E 1", TRUE, 10, TRUE, 0);
+    TEST_ParamInt64("2.6", TRUE, 3, TRUE, 0);
+    TEST_ParamInt64("15e-1", TRUE, 2, TRUE, 0);
+    TEST_ParamInt64("0.049e2", TRUE, 5, TRUE, 0);
+    TEST_ParamInt64("4e-2", TRUE, 0, TRUE, 0);
+    TEST_ParamInt64(".5", TRUE, 1, TRUE, 0);
+    TEST_ParamInt64("-2.5", TRUE, -3, TRUE, 0);
+    TEST_ParamInt64("-2.4", TRUE, -2, TRUE, 0);
+    TEST_ParamInt64("-0.4", TRUE, 0, TRUE, 0);
+    TEST_ParamInt64("1.e1", TRUE, 10, TRUE, 0);
+    TEST_ParamInt64("922337203685477580.7e1", TRUE, INT64_C(9223372036854775807), TRUE, 0);
     TEST_ParamInt64("#B101010", TRUE, 42, TRUE, 0);
     TEST_ParamInt64("#H101010", TRUE, 1052688, TRUE, 0);
     TEST_ParamInt64("#Q10", TRUE, 8, TRUE, 0);
@@ -741,7 +772,15 @@ static void testSCPI_ParamInt64(void) {
 static void testSCPI_ParamUInt64(void) {
     TEST_ParamUInt64("10", TRUE, 10, TRUE, 0);
     TEST_ParamUInt64("", FALSE, 0, FALSE, 0);
-    TEST_ParamUInt64("10.5", TRUE, 10, TRUE, 0); /* TODO: should be FALSE, -104 */
+    TEST_ParamUInt64("10.5", TRUE, 11, TRUE, 0);
+    TEST_ParamUInt64("10.4", TRUE, 10, TRUE, 0);
+    TEST_ParamUInt64("1e1", TRUE, 10, TRUE, 0);
+    TEST_ParamUInt64("1 E 1", TRUE, 10, TRUE, 0);
+    TEST_ParamUInt64("2.6", TRUE, 3, TRUE, 0);
+    TEST_ParamUInt64("15e-1", TRUE, 2, TRUE, 0);
+    TEST_ParamUInt64("0.049e2", TRUE, 5, TRUE, 0);
+    TEST_ParamUInt64("4e-2", TRUE, 0, TRUE, 0);
+    TEST_ParamUInt64(".5", TRUE, 1, TRUE, 0);
     TEST_ParamUInt64("#B101010", TRUE, 42, TRUE, 0);
     TEST_ParamUInt64("#H101010", TRUE, 1052688, TRUE, 0);
     TEST_ParamUInt64("#Q10", TRUE, 8, TRUE, 0);
@@ -952,6 +991,10 @@ static void testSCPI_ParamBool(void) {
     TEST_ParamBool("100", TRUE, TRUE, TRUE, 0);
     TEST_ParamBool("OFF", TRUE, FALSE, TRUE, 0);
     TEST_ParamBool("0", TRUE, FALSE, TRUE, 0);
+    TEST_ParamBool("0.6", TRUE, TRUE, TRUE, 0);
+    TEST_ParamBool("-0.6", TRUE, TRUE, TRUE, 0);
+    TEST_ParamBool("0.4", TRUE, FALSE, TRUE, 0);
+    TEST_ParamBool("0.4e1", TRUE, TRUE, TRUE, 0);
     TEST_ParamBool("XYZ", TRUE, FALSE, FALSE, SCPI_ERROR_ILLEGAL_PARAMETER_VALUE);
 }
 

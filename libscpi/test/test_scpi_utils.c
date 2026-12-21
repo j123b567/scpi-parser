@@ -476,6 +476,20 @@ static void test_strBaseToUInt64() {
     CU_ASSERT_EQUAL(result, 3);
 }
 
+static void test_strDecimalToUInt64() {
+    uint64_t val;
+
+    CU_ASSERT_EQUAL(strDecimalToUInt64("1.55", 3, &val), 3);
+    CU_ASSERT_EQUAL(val, 2);
+    CU_ASSERT_EQUAL(strDecimalToUInt64("1.25", 3, &val), 3);
+    CU_ASSERT_EQUAL(val, 1);
+    CU_ASSERT_EQUAL(strDecimalToUInt64("2.5e1 V", 7, &val), 5);
+    CU_ASSERT_EQUAL(val, 25);
+    CU_ASSERT_EQUAL(strDecimalToUInt64("0e99999", 7, &val), 7);
+    CU_ASSERT_EQUAL(val, 0);
+    CU_ASSERT_EQUAL(strDecimalToUInt64("V", 1, &val), 0);
+}
+
 static void test_strToDouble() {
     double val;
     size_t result;
@@ -978,6 +992,7 @@ int main() {
             || (NULL == CU_add_test(pSuite, "strBaseToUInt32", test_strBaseToUInt32))
             || (NULL == CU_add_test(pSuite, "strBaseToInt64", test_strBaseToInt64))
             || (NULL == CU_add_test(pSuite, "strBaseToUInt64", test_strBaseToUInt64))
+            || (NULL == CU_add_test(pSuite, "strDecimalToUInt64", test_strDecimalToUInt64))
             || (NULL == CU_add_test(pSuite, "strToDouble", test_strToDouble))
             || (NULL == CU_add_test(pSuite, "strToFloat", test_strToFloat))
             || (NULL == CU_add_test(pSuite, "compareStr", test_compareStr))

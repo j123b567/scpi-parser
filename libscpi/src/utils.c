@@ -384,6 +384,86 @@ size_t strBaseToUInt64(const char * str, size_t len, uint64_t * val, int8_t base
 }
 
 /**
+ * Converts decimal numeric string to integer, rounded to nearest, half away from zero
+ * @param str   string value
+ * @param len   string length
+ * @param val   result, negative values in two's complement, modulo 2^64
+ * @return      number of bytes used in string
+ */
+size_t strDecimalToUInt64(const char * str, size_t len, uint64_t * val) {
+    double unused;
+    size_t end = strToDouble(str, len, &unused);
+    size_t i = 0;
+    size_t first_digit;
+    long integer_digits = 0;
+    long exponent = 0;
+    long position = 0;
+    uint64_t result = 0;
+    scpi_bool_t negative = FALSE;
+    scpi_bool_t exponent_negative = FALSE;
+    scpi_bool_t fraction = FALSE;
+
+    if (end == 0) {
+        *val = 0;
+        return 0;
+    }
+
+    while (i < end && (str[i] == ' ' || str[i] == '\t')) {
+        i++;
+    }
+    if (i < end && (str[i] == '+' || str[i] == '-')) {
+        negative = str[i] == '-';
+        i++;
+    }
+    first_digit = i;
+    for (; i < end && (str[i] == '.' || (str[i] >= '0' && str[i] <= '9')); i++) {
+        if (str[i] == '.') {
+            fraction = TRUE;
+        } else if (!fraction) {
+            integer_digits++;
+        }
+    }
+    for (; i < end && str[i] != 'e' && str[i] != 'E'; i++) {
+    }
+    if (i < end) {
+        for (i++; i < end && (str[i] < '0' || str[i] > '9'); i++) {
+            if (str[i] == '-') {
+                exponent_negative = TRUE;
+            }
+        }
+        for (; i < end && exponent < 100000; i++) {
+            exponent = exponent * 10 + (str[i] - '0');
+        }
+        if (exponent_negative) {
+            exponent = -exponent;
+        }
+    }
+
+    /* IEEE 488.2 7.7.2.4.2 */
+    integer_digits += exponent;
+    for (i = first_digit; i < end && position <= integer_digits; i++) {
+        if (str[i] == '.') {
+            continue;
+        }
+        if (str[i] < '0' || str[i] > '9') {
+            break;
+        }
+        if (position < integer_digits) {
+            result = result * 10 + (uint64_t) (str[i] - '0');
+        } else if (str[i] >= '5') {
+            result++;
+        }
+        position++;
+    }
+    for (; position < integer_digits && result != 0; position++) {
+        result *= 10;
+    }
+
+    *val = negative ? 0 - result : result;
+    return end;
+}
+
+/**
  * Converts string to double (64 bit) representation
  * @param str   string value
  * @param len   string length
