@@ -53,8 +53,10 @@ extern "C" {
 #define LINE_ENDING_LF          "\n"    /*   use a <LF> line feed as termination charcter */
 #define LINE_ENDING_CRLF        "\r\n"  /*   use <CR><LF> carriage return + line feed as termination charcters */
 
+/* IEEE 488.2 8.5.2: response message terminator is NL.
+ * LINE_ENDING_CRLF is kept for compatibility with older versions. */
 #ifndef SCPI_LINE_ENDING
-#define SCPI_LINE_ENDING        LINE_ENDING_CRLF
+#define SCPI_LINE_ENDING        LINE_ENDING_LF
 #endif
 
 #ifndef USE_CUSTOM_REGISTERS
