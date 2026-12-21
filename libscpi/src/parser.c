@@ -325,6 +325,10 @@ scpi_bool_t SCPI_Input(scpi_t * context, const char * data, int len) {
     size_t totcmdlen = 0;
     int cmdlen = 0;
 
+    if (len < 0) {
+        return FALSE;
+    }
+
     if (len == 0) {
         context->input_overrun = FALSE;
         context->buffer.data[context->buffer.position] = 0;
