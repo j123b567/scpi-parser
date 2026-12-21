@@ -1441,6 +1441,10 @@ static void testParamNumber(void) {
     TEST_ParamNumberUnchanged("MAX", NULL, SCPI_ERROR_SYSTEM_ERROR);
     TEST_ParamNumberUnchanged("MAXX", scpi_special_numbers_def, SCPI_ERROR_ILLEGAL_PARAMETER_VALUE);
     TEST_ParamNumberUnchanged("1 XYZ", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
+    TEST_ParamNumberUnchanged("1 /", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
+    TEST_ParamNumberUnchanged("1 V/", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
+    TEST_ParamNumberUnchanged("1 V.", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
+    TEST_ParamNumberUnchanged("1 /V", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
     TEST_ParamNumberUnchanged("\"1\"", scpi_special_numbers_def, SCPI_ERROR_DATA_TYPE_ERROR);
     TEST_ParamNumberUnchanged("", scpi_special_numbers_def, SCPI_ERROR_MISSING_PARAMETER);
     TEST_ParamNumber("1", TRUE, FALSE, SCPI_NUM_NUMBER, 1, SCPI_UNIT_NONE, 10, TRUE, 0);
