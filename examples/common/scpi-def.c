@@ -372,6 +372,8 @@ static scpi_result_t TEST_Chanlst(scpi_t *context) {
         /* do something at the end if needed */
         /* array[arr_idx].row = 0; */
         /* array[arr_idx].col = 0; */
+    } else {
+        return SCPI_RES_ERR;
     }
 
     {
