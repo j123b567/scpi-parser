@@ -272,6 +272,8 @@ scpi_bool_t SCPI_Parse(scpi_t * context, char * data, int len) {
 
 /**
  * Initialize SCPI context structure
+ * An already used context must be cleared by SCPI_ErrorClear first,
+ * to free device dependent error information
  * @param context
  * @param commands
  * @param interface
