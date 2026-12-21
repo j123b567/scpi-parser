@@ -54,6 +54,11 @@ jobs:
         CFLAGS: -std=c99
       run: make clean all test
 
+    - name: gcc-c99-nomalloc
+      env:
+        CFLAGS: -std=c99 -DUSE_MEMORY_ALLOCATION_FREE=0
+      run: make -C libscpi clean test
+
     - name: gcc-gnu99
       env:
         CFLAGS: -std=gnu99
