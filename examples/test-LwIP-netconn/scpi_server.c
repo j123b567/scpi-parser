@@ -389,6 +389,8 @@ static void scpi_server_thread(void *arg) {
         waitServer(&user_data, &evt);
 
         if (evt.cmd == SCPI_MSG_TIMEOUT) { /* timeout */
+            /* Timeout ends an unterminated message: a simplification for interactive
+             * clients. IEEE 488.2 7.5.2 allows only NL or END as terminator. */
             SCPI_Input(&scpi_context, NULL, 0);
         }
 

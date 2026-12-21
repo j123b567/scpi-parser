@@ -317,6 +317,8 @@ int main(int argc, char** argv) {
         }
 
         if (rc == 0) { /* timeout */
+            /* Timeout ends an unterminated message: a simplification for interactive
+             * clients. IEEE 488.2 7.5.2 allows only NL or END as terminator. */
             SCPI_Input(&scpi_context, NULL, 0);
         }
 
