@@ -266,6 +266,12 @@ static void testCommandOutsideCallback(void) {
 
     CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE?\n", 6));
     CU_ASSERT_FALSE(SCPI_IsCmd(&scpi_context, "*ESE?"));
+
+    CU_ASSERT_FALSE(SCPI_Input(&scpi_context, "*ESE 0,2\n", 9));
+    SCPI_ErrorClear(&scpi_context);
+    CU_ASSERT_FALSE(SCPI_ParamInt32(&scpi_context, &numbers[0], TRUE));
+    CU_ASSERT_EQUAL(SCPI_ErrorCount(&scpi_context), 1);
+    SCPI_ErrorClear(&scpi_context);
 }
 
 static void testCommandsHandling(void) {
