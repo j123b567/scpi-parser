@@ -258,18 +258,6 @@ extern "C" {
   #define SCPIDEFINE_strtof(n, p)                       strtod((n), (p))
 #endif
 
-#if HAVE_STRTOLL
-  #define SCPIDEFINE_strtoll(n, p, b)                   strtoll((n), (p), (b))
-  #define SCPIDEFINE_strtoull(n, p, b)                  strtoull((n), (p), (b))
-#else
-  #define SCPIDEFINE_strtoll(n, p, b)                   strtoll((n), (p), (b))
-  #define SCPIDEFINE_strtoull(n, p, b)                  strtoull((n), (p), (b))
-  extern long long int strtoll(const char *nptr, char **endptr, int base);
-  extern unsigned long long int strtoull(const char *nptr, char **endptr, int base);
-  /* TODO: implement OUR_strtoll and OUR_strtoull */
-  /* #warning "64bit string to int conversion not implemented" */
-#endif
-
 #if HAVE_ISNAN
   #define SCPIDEFINE_isnan(n)                           isnan((n))
 #else

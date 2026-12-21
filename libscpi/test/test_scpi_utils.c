@@ -331,7 +331,7 @@ static void test_strBaseToInt32() {
 
 #define TEST_STR_TO_INT32(s, r, v, b)                   \
     do {                                                \
-        result = strBaseToInt32(s, &val, b);            \
+        result = strBaseToInt32(s, strlen(s), &val, b); \
         CU_ASSERT_EQUAL(val, v);                        \
         CU_ASSERT_EQUAL(result, r);                     \
     } while(0)                                          \
@@ -349,6 +349,12 @@ static void test_strBaseToInt32() {
     TEST_STR_TO_INT32("FF", 2, 255, 16); /* hexadecimal FF */
     TEST_STR_TO_INT32("77", 2, 63, 8); /* octal 77 */
     TEST_STR_TO_INT32("18", 1, 1, 8); /* octal 1, 8 is ignored */
+    result = strBaseToInt32("1234", 2, &val, 10);
+    CU_ASSERT_EQUAL(val, 12);
+    CU_ASSERT_EQUAL(result, 2);
+    result = strBaseToInt32("-1", 1, &val, 10);
+    CU_ASSERT_EQUAL(val, 0);
+    CU_ASSERT_EQUAL(result, 0);
 }
 
 static void test_strBaseToUInt32() {
@@ -357,7 +363,7 @@ static void test_strBaseToUInt32() {
 
 #define TEST_STR_TO_UINT32(s, r, v, b)                  \
     do {                                                \
-        result = strBaseToUInt32(s, &val, b);           \
+        result = strBaseToUInt32(s, strlen(s), &val, b); \
         CU_ASSERT_EQUAL(val, v);                        \
         CU_ASSERT_EQUAL(result, r);                     \
     } while(0)                                          \
@@ -383,7 +389,7 @@ static void test_strBaseToInt64() {
 
 #define TEST_STR_TO_INT64(s, r, v, b)                   \
     do {                                                \
-        result = strBaseToInt64(s, &val, b);            \
+        result = strBaseToInt64(s, strlen(s), &val, b); \
         CU_ASSERT_EQUAL(val, v);                        \
         CU_ASSERT_EQUAL(result, r);                     \
     } while(0)                                          \
@@ -401,6 +407,7 @@ static void test_strBaseToInt64() {
     TEST_STR_TO_INT64("FF", 2, 255, 16); /* hexadecimal FF */
     TEST_STR_TO_INT64("77", 2, 63, 8); /* octal 77 */
     TEST_STR_TO_INT64("18", 1, 1, 8); /* octal 1, 8 is ignored */
+    TEST_STR_TO_INT64("-9223372036854775808", 20, INT64_MIN, 10);
 }
 
 static void test_strBaseToUInt64() {
@@ -409,7 +416,7 @@ static void test_strBaseToUInt64() {
 
 #define TEST_STR_TO_UINT64(s, r, v, b)                  \
     do {                                                \
-        result = strBaseToUInt64(s, &val, b);           \
+        result = strBaseToUInt64(s, strlen(s), &val, b); \
         CU_ASSERT_EQUAL(val, v);                        \
         CU_ASSERT_EQUAL(result, r);                     \
     } while(0)                                          \
@@ -427,6 +434,10 @@ static void test_strBaseToUInt64() {
     TEST_STR_TO_UINT64("77", 2, 63, 8); /* octal 77 */
     TEST_STR_TO_UINT64("18", 1, 1, 8); /* octal 1, 8 is ignored */
     TEST_STR_TO_UINT64("FFFFFFFF", 8, 0xffffffffu, 16); /* octal 1, 8 is ignored */
+    TEST_STR_TO_UINT64("FFFFFFFFFFFFFFFF", 16, (uint64_t) -1, 16);
+    result = strBaseToUInt64("1011", 3, &val, 2);
+    CU_ASSERT_EQUAL(val, 5);
+    CU_ASSERT_EQUAL(result, 3);
 }
 
 static void test_strToDouble() {
@@ -500,6 +511,7 @@ static void test_compareStrAndNum() {
     TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd", 4, -1, TRUE);
     TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd1", 5, 1, TRUE);
     TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd123", 7, 123, TRUE);
+    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd12", 5, 1, TRUE);
     TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd12A", 7, -1, FALSE);
     TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcdB12", 7, -1, FALSE);
     TEST_COMPARE_STR_AND_NUM("abdd", 4, "abcd132", 7, -1, FALSE);

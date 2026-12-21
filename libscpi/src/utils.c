@@ -268,52 +268,95 @@ size_t SCPI_DoubleToStr(double val, char * str, size_t len) {
     return strlen(str);
 }
 
+static size_t strBaseToUInt64Wrap(const char * str, size_t len, uint64_t * val, int8_t base) {
+    size_t i = 0;
+    size_t digits_start;
+    uint64_t result = 0;
+    scpi_bool_t negative = FALSE;
+    int digit;
+
+    while (i < len && (str[i] == ' ' || str[i] == '\t')) {
+        i++;
+    }
+    if (i < len && (str[i] == '+' || str[i] == '-')) {
+        negative = str[i] == '-';
+        i++;
+    }
+    digits_start = i;
+    for (; i < len; i++) {
+        if (str[i] >= '0' && str[i] <= '9') {
+            digit = str[i] - '0';
+        } else if (str[i] >= 'a' && str[i] <= 'z') {
+            digit = str[i] - 'a' + 10;
+        } else if (str[i] >= 'A' && str[i] <= 'Z') {
+            digit = str[i] - 'A' + 10;
+        } else {
+            break;
+        }
+        if (digit >= base) {
+            break;
+        }
+        result = result * base + digit;
+    }
+    if (i == digits_start) {
+        *val = 0;
+        return 0;
+    }
+    *val = negative ? 0 - result : result;
+    return i;
+}
+
 /**
  * Converts string to signed 32bit integer representation
  * @param str   string value
+ * @param len   string length
  * @param val   32bit integer result
  * @return      number of bytes used in string
  */
-size_t strBaseToInt32(const char * str, int32_t * val, int8_t base) {
-    char * endptr;
-    *val = strtol(str, &endptr, base);
-    return endptr - str;
+size_t strBaseToInt32(const char * str, size_t len, int32_t * val, int8_t base) {
+    uint64_t tmp;
+    size_t result = strBaseToUInt64Wrap(str, len, &tmp, base);
+    *val = (int32_t) tmp;
+    return result;
 }
 
 /**
  * Converts string to unsigned 32bit integer representation
  * @param str   string value
+ * @param len   string length
  * @param val   32bit integer result
  * @return      number of bytes used in string
  */
-size_t strBaseToUInt32(const char * str, uint32_t * val, int8_t base) {
-    char * endptr;
-    *val = strtoul(str, &endptr, base);
-    return endptr - str;
+size_t strBaseToUInt32(const char * str, size_t len, uint32_t * val, int8_t base) {
+    uint64_t tmp;
+    size_t result = strBaseToUInt64Wrap(str, len, &tmp, base);
+    *val = (uint32_t) tmp;
+    return result;
 }
 
 /**
  * Converts string to signed 64bit integer representation
  * @param str   string value
+ * @param len   string length
  * @param val   64bit integer result
  * @return      number of bytes used in string
  */
-size_t strBaseToInt64(const char * str, int64_t * val, int8_t base) {
-    char * endptr;
-    *val = SCPIDEFINE_strtoll(str, &endptr, base);
-    return endptr - str;
+size_t strBaseToInt64(const char * str, size_t len, int64_t * val, int8_t base) {
+    uint64_t tmp;
+    size_t result = strBaseToUInt64Wrap(str, len, &tmp, base);
+    *val = (int64_t) tmp;
+    return result;
 }
 
 /**
  * Converts string to unsigned 64bit integer representation
  * @param str   string value
+ * @param len   string length
  * @param val   64bit integer result
  * @return      number of bytes used in string
  */
-size_t strBaseToUInt64(const char * str, uint64_t * val, int8_t base) {
-    char * endptr;
-    *val = SCPIDEFINE_strtoull(str, &endptr, base);
-    return endptr - str;
+size_t strBaseToUInt64(const char * str, size_t len, uint64_t * val, int8_t base) {
+    return strBaseToUInt64Wrap(str, len, val, base);
 }
 
 /**
@@ -384,7 +427,7 @@ scpi_bool_t compareStrAndNum(const char * str1, size_t len1, const char * str2, 
                 /* *num = 1; */
             } else {
                 int32_t tmpNum;
-                i = len1 + strBaseToInt32(str2 + len1, &tmpNum, 10);
+                i = len1 + strBaseToInt32(str2 + len1, len2 - len1, &tmpNum, 10);
                 if (i != len2) {
                     result = FALSE;
                 } else {

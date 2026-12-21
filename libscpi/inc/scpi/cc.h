@@ -95,14 +95,6 @@ extern "C" {
     #define HAVE_SIGNBIT 1
 #endif
 
-#if (defined _XOPEN_SOURCE && XOPEN_SOURCE >= 600) || \
-    (defined _BSD_SOURCE && _BSD_SOURCE) || \
-    (defined _SVID_SOURCE && _SVID_SOURCE) || \
-    (defined _ISOC99_SOURCE && _ISOC99_SOURCE) || \
-    (defined _POSIX_C_SOURCE && _POSIX_C_SOURCE >= 200112L)
-    #define HAVE_STRTOLL 1
-#endif
-
 #if (defined _XOPEN_SOURCE && _XOPEN_SOURCE >= 600) || \
     (defined _ISOC99_SOURCE && _ISOC99_SOURCE) || \
     (defined _POSIX_C_SOURCE && _POSIX_C_SOURCE >= 200112L) || \
@@ -190,10 +182,6 @@ extern "C" {
 
 #ifndef HAVE_SIGNBIT
 #define HAVE_SIGNBIT            0
-#endif
-
-#ifndef HAVE_STRTOLL
-#define HAVE_STRTOLL            0
 #endif
 
 #ifndef HAVE_STRTOF

@@ -431,6 +431,12 @@ static void testIEEE4882(void) {
     TEST_IEEE4882("*CLS\r\n", "");
     TEST_IEEE4882("*ESE #H20\r\n", "");
     TEST_IEEE4882("*ESE?\r\n", "32\r\n");
+    {
+        char data[] = "*ESE 16;*ESE 123";
+        SCPI_Parse(&scpi_context, data, 15);
+        TEST_IEEE4882("*ESE?\r\n", "12\r\n");
+    }
+    TEST_IEEE4882("*ESE #H20\r\n", "");
     TEST_IEEE4882("*ESR?\r\n", "0\r\n");
     TEST_IEEE4882("*IDN?\r\n", "MA,IN,0,VER\r\n");
     TEST_IEEE4882("*OPC\r\n", "");

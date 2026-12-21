@@ -57,10 +57,10 @@ extern "C" {
     scpi_bool_t compareStrAndNum(const char * str1, size_t len1, const char * str2, size_t len2, int32_t * num) LOCAL;
     size_t UInt32ToStrBaseSign(uint32_t val, char * str, size_t len, int8_t base, scpi_bool_t sign) LOCAL;
     size_t UInt64ToStrBaseSign(uint64_t val, char * str, size_t len, int8_t base, scpi_bool_t sign) LOCAL;
-    size_t strBaseToInt32(const char * str, int32_t * val, int8_t base) LOCAL;
-    size_t strBaseToUInt32(const char * str, uint32_t * val, int8_t base) LOCAL;
-    size_t strBaseToInt64(const char * str, int64_t * val, int8_t base) LOCAL;
-    size_t strBaseToUInt64(const char * str, uint64_t * val, int8_t base) LOCAL;
+    size_t strBaseToInt32(const char * str, size_t len, int32_t * val, int8_t base) LOCAL;
+    size_t strBaseToUInt32(const char * str, size_t len, uint32_t * val, int8_t base) LOCAL;
+    size_t strBaseToInt64(const char * str, size_t len, int64_t * val, int8_t base) LOCAL;
+    size_t strBaseToUInt64(const char * str, size_t len, uint64_t * val, int8_t base) LOCAL;
     size_t strToFloat(const char * str, float * val) LOCAL;
     size_t strToDouble(const char * str, double * val) LOCAL;
     scpi_bool_t locateText(const char * str1, size_t len1, const char ** str2, size_t * len2) LOCAL;
