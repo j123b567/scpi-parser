@@ -42,7 +42,6 @@
 #include <netinet/in.h>
 #include <sys/select.h>
 #include <sys/socket.h>
-#include <sys/ioctl.h>
 #include <errno.h>
 #include <arpa/inet.h>
 #include <unistd.h>
@@ -130,14 +129,6 @@ static int createServer(int port) {
     rc = setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (char *) &on, sizeof (on));
     if (rc < 0) {
         perror("setsockopt() failed");
-        close(fd);
-        exit(-1);
-    }
-
-    /* Set non blocking */
-    rc = ioctl(fd, FIONBIO, (char *) &on);
-    if (rc < 0) {
-        perror("ioctl() failed");
         close(fd);
         exit(-1);
     }
