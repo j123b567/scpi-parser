@@ -149,7 +149,7 @@ scpi_result_t SCPI_StatusQuestionableEnable(scpi_t * context) {
             SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
             return SCPI_RES_ERR;
         }
-        SCPI_RegSet(context, SCPI_REG_QUESE, (scpi_reg_val_t) (new_QUESE & 0x7FFF));
+        SCPI_RegSet(context, SCPI_REG_QUESE, (scpi_reg_val_t) new_QUESE);
     }
     return SCPI_RES_OK;
 }
@@ -206,7 +206,7 @@ scpi_result_t SCPI_StatusOperationEnable(scpi_t * context) {
             SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
             return SCPI_RES_ERR;
         }
-        SCPI_RegSet(context, SCPI_REG_OPERE, (scpi_reg_val_t) (new_OPERE & 0x7FFF));
+        SCPI_RegSet(context, SCPI_REG_OPERE, (scpi_reg_val_t) new_OPERE);
     }
     return SCPI_RES_OK;
 }

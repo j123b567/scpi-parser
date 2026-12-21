@@ -157,6 +157,12 @@ void SCPI_RegSet(scpi_t * context, scpi_reg_name_t name, scpi_reg_val_t val) {
 
         scpi_reg_val_t ptrans;
 
+        /* SCPI-99 Vol. 1, 9: bit 15 is always 0 */
+        if ((register_type != SCPI_REG_CLASS_STB) && (register_type != SCPI_REG_CLASS_SRE)
+                && (scpi_reg_details[name].group != SCPI_REG_GROUP_ESR)) {
+            val &= 0x7FFF;
+        }
+
         /* store old register value */
         scpi_reg_val_t old_val = context->registers[name];
 
