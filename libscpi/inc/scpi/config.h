@@ -44,6 +44,9 @@ extern "C" {
 
 #include "cc.h"
 
+/* All options must have the same value for the library and for the application,
+ * e.g. by the same -D options or by defining SCPI_USER_CONFIG for both
+ * and using one scpi_user_config.h */
 #ifdef SCPI_USER_CONFIG
 #include "scpi_user_config.h"
 #endif
