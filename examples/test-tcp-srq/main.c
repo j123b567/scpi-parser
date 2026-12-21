@@ -209,10 +209,21 @@ static int waitServer(user_data_t * user_data) {
 static void processIoListen(user_data_t * user_data) {
     struct sockaddr_in cliaddr;
     socklen_t clilen;
+    int fd;
+    FILE * fio;
     clilen = sizeof (cliaddr);
 
-    user_data->io = accept(user_data->io_listen, (struct sockaddr *) &cliaddr, &clilen);
-    user_data->fio = fdopen(user_data->io, "r+");
+    fd = accept(user_data->io_listen, (struct sockaddr *) &cliaddr, &clilen);
+    if (fd < 0) {
+        return;
+    }
+    fio = fdopen(fd, "r+");
+    if (fio == NULL) {
+        close(fd);
+        return;
+    }
+    user_data->io = fd;
+    user_data->fio = fio;
 
     printf("Connection established %s\r\n", inet_ntoa(cliaddr.sin_addr));
 }
@@ -220,9 +231,14 @@ static void processIoListen(user_data_t * user_data) {
 static void processSrqIoListen(user_data_t * user_data) {
     struct sockaddr_in cliaddr;
     socklen_t clilen;
+    int fd;
     clilen = sizeof (cliaddr);
 
-    user_data->control_io = accept(user_data->control_io_listen, (struct sockaddr *) &cliaddr, &clilen);
+    fd = accept(user_data->control_io_listen, (struct sockaddr *) &cliaddr, &clilen);
+    if (fd < 0) {
+        return;
+    }
+    user_data->control_io = fd;
     printf("Control Connection established %s\r\n", inet_ntoa(cliaddr.sin_addr));
 }
 
