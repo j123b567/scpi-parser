@@ -102,6 +102,9 @@ scpi_expr_result_t SCPI_ExprNumericListEntry(scpi_t * context, scpi_parameter_t 
 
     for (i = 0; i <= index; i++) {
         res = numericRange(&lex, isRange, valueFrom, valueTo);
+        if (res == SCPI_EXPR_NO_MORE && (i > 0 || !scpiLex_IsEos(&lex))) {
+            res = SCPI_EXPR_ERROR;
+        }
         if (res != SCPI_EXPR_OK) {
             break;
         }
