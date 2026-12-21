@@ -16,22 +16,22 @@ jobs:
     - name: clang_sanitize_address
       env:
         CC: clang
-        CFLAGS: -g -O0 -fsanitize=address
-        LDFLAGS: -g -fsanitize=address
+        CFLAGS: -g -O0 -fsanitize=address,undefined -fno-sanitize-recover=undefined
+        LDFLAGS: -g -fsanitize=address,undefined
       run: make clean test
 
     - name: clang_sanitize_address_device_errors
       env:
         CC: clang
-        CFLAGS: -g -O0 -fsanitize=address -DUSE_DEVICE_DEPENDENT_ERROR_INFORMATION=0
-        LDFLAGS: -g -fsanitize=address
+        CFLAGS: -g -O0 -fsanitize=address,undefined -fno-sanitize-recover=undefined -DUSE_DEVICE_DEPENDENT_ERROR_INFORMATION=0
+        LDFLAGS: -g -fsanitize=address,undefined
       run: make clean test
       
     - name: clang_sanitize_address_nomalloc
       env:
         CC: clang
-        CFLAGS: -g -O0 -fsanitize=address -DUSE_MEMORY_ALLOCATION_FREE=0
-        LDFLAGS: -g -fsanitize=address
+        CFLAGS: -g -O0 -fsanitize=address,undefined -fno-sanitize-recover=undefined -DUSE_MEMORY_ALLOCATION_FREE=0
+        LDFLAGS: -g -fsanitize=address,undefined
       run: make clean test
 
     - name: gcc-c89
