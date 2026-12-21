@@ -200,6 +200,8 @@ scpi_expr_result_t SCPI_ExprNumericListEntryDouble(scpi_t * context, scpi_parame
  * @param values range values
  * @param length length of values array
  * @param dimensions real number of dimensions
+ * @return SCPI_EXPR_OK, SCPI_EXPR_NO_MORE if there is no number (no error pushed),
+ *         SCPI_EXPR_ERROR after an error was pushed
  */
 static scpi_expr_result_t channelSpec(scpi_t * context, lex_state_t * state, int32_t * values, size_t length, size_t * dimensions) {
     scpi_parameter_t param;
@@ -224,6 +226,7 @@ static scpi_expr_result_t channelSpec(scpi_t * context, lex_state_t * state, int
         return SCPI_EXPR_NO_MORE;
     } else {
         /* there was at least one number followed by !, but after ! was not another number */
+        SCPI_ErrorPush(context, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
         return SCPI_EXPR_ERROR;
     }
 }
@@ -237,6 +240,7 @@ static scpi_expr_result_t channelSpec(scpi_t * context, lex_state_t * state, int
  * @param valuesTo return array of values to
  * @param length length of values arrays
  * @param dimensions real number of dimensions
+ * @return SCPI_EXPR_OK or SCPI_EXPR_ERROR after an error was pushed
  */
 static scpi_expr_result_t channelRange(scpi_t * context, lex_state_t * state, scpi_bool_t * isRange, int32_t * valuesFrom, int32_t * valuesTo, size_t length, size_t * dimensions) {
     scpi_token_t token;
@@ -249,10 +253,11 @@ static scpi_expr_result_t channelRange(scpi_t * context, lex_state_t * state, sc
         if (scpiLex_Colon(state, &token)) {
             *isRange = TRUE;
             err = channelSpec(context, state, valuesTo, length, &toDimensions);
-            if (err != SCPI_EXPR_OK) {
+            if (err == SCPI_EXPR_ERROR) {
                 return SCPI_EXPR_ERROR;
             }
-            if (fromDimensions != toDimensions) {
+            if ((err == SCPI_EXPR_NO_MORE) || (fromDimensions != toDimensions)) {
+                SCPI_ErrorPush(context, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
                 return SCPI_EXPR_ERROR;
             }
             *dimensions = fromDimensions;
@@ -262,6 +267,7 @@ static scpi_expr_result_t channelRange(scpi_t * context, lex_state_t * state, sc
             return SCPI_EXPR_OK;
         }
     } else if (err == SCPI_EXPR_NO_MORE) {
+        SCPI_ErrorPush(context, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
         err = SCPI_EXPR_ERROR;
     }
 
@@ -313,15 +319,17 @@ scpi_expr_result_t SCPI_ExprChannelListEntry(scpi_t * context, scpi_parameter_t 
         }
         if (i != index) {
             if (!scpiLex_Comma(&lex, &token)) {
-                res = scpiLex_IsEos(&lex) ? SCPI_EXPR_NO_MORE : SCPI_EXPR_ERROR;
+                if (scpiLex_IsEos(&lex)) {
+                    res = SCPI_EXPR_NO_MORE;
+                } else {
+                    SCPI_ErrorPush(context, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
+                    res = SCPI_EXPR_ERROR;
+                }
                 break;
             }
         }
     }
 
-    if (res == SCPI_EXPR_ERROR) {
-        SCPI_ErrorPush(context, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
-    }
     if (res == SCPI_EXPR_NO_MORE) {
         if (!scpiLex_IsEos(&lex)) {
             res = SCPI_EXPR_ERROR;
