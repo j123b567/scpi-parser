@@ -68,6 +68,18 @@ static scpi_result_t test_treeB(scpi_t* context) {
     return SCPI_RES_OK;
 }
 
+static scpi_result_t test_resultThenFail(scpi_t* context) {
+    int32_t value;
+
+    SCPI_ResultInt32(context, 30);
+
+    if (SCPI_ParamInt32(context, &value, TRUE)) {
+        return SCPI_RES_ERR;
+    }
+
+    return SCPI_RES_OK;
+}
+
 static double test_sample_received = NAN;
 
 static scpi_result_t SCPI_Sample(scpi_t * context) {
@@ -118,6 +130,7 @@ static const scpi_command_t scpi_commands[] = {
     { .pattern = "TEST:TREEB?", .callback = test_treeB,},
     { .pattern = "TEST:NEST:A?", .callback = test_treeA,},
     { .pattern = "TEST:NEST:B?", .callback = test_treeB,},
+    { .pattern = "TEST:NEST:ERRor?", .callback = test_resultThenFail,},
 
     { .pattern = "STUB", .callback = SCPI_Stub,},
     { .pattern = "STUB?", .callback = SCPI_StubQ,},
@@ -346,6 +359,8 @@ static void testErrorHandling(void) {
     }
     TEST_ERROR("*IDN?\r\n", "MA,IN,0,VER\r\n", TRUE, 0);
     TEST_ERROR("TEST:NEST:A?;XX;B?\r\n", "10;20\r\n", FALSE, SCPI_ERROR_UNDEFINED_HEADER);
+    TEST_ERROR("TEST:NEST:ERR? 1\r\n", "30\r\n", FALSE, SCPI_ERROR_EXECUTION_ERROR);
+    TEST_ERROR("TEST:NEST:ERR?;B?\r\n", "30;20\r\n", FALSE, SCPI_ERROR_MISSING_PARAMETER);
 
 
 
