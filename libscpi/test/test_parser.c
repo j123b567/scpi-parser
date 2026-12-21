@@ -171,8 +171,10 @@ static void error_buffer_clear(void) {
 }
 
 static void error_buffer_add(int_fast16_t err) {
-    err_buffer[err_buffer_pos] = err;
-    err_buffer_pos++;
+    if (err_buffer_pos < sizeof (err_buffer) / sizeof (err_buffer[0])) {
+        err_buffer[err_buffer_pos] = err;
+        err_buffer_pos++;
+    }
 }
 
 static size_t SCPI_Write(scpi_t * context, const char * data, size_t len) {
