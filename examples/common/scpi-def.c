@@ -235,6 +235,9 @@ static scpi_result_t TEST_Chanlst(scpi_t *context) {
             arr_idx = 0; /* set arr_idx to 0 */
             do { /* if valid, iterate over channel_list_param index while res == valid (do-while cause we have to do it once) */
                 res = SCPI_ExprChannelListEntry(context, &channel_list_param, chanlst_idx, &is_range, values_from, values_to, MAXDIM, &dimensions);
+                if (res != SCPI_EXPR_OK) {
+                    return SCPI_RES_ERR;
+                }
                 if (is_range == FALSE) { /* still can have multiple dimensions */
                     if (dimensions == 1) {
                         /* here we have our values
