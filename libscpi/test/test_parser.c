@@ -116,6 +116,8 @@ static const scpi_command_t scpi_commands[] = {
 
     { .pattern = "TEST:TREEA?", .callback = test_treeA,},
     { .pattern = "TEST:TREEB?", .callback = test_treeB,},
+    { .pattern = "TEST:NEST:A?", .callback = test_treeA,},
+    { .pattern = "TEST:NEST:B?", .callback = test_treeB,},
 
     { .pattern = "STUB", .callback = SCPI_Stub,},
     { .pattern = "STUB?", .callback = SCPI_StubQ,},
@@ -319,6 +321,7 @@ static void testErrorHandling(void) {
             "ABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJ",
             "", FALSE, SCPI_ERROR_INPUT_BUFFER_OVERRUN);
     TEST_ERROR("*SRE\r\n", "", FALSE, SCPI_ERROR_MISSING_PARAMETER);
+    TEST_ERROR("TEST:NEST:A?;XX;B?\r\n", "10;20\r\n", FALSE, SCPI_ERROR_UNDEFINED_HEADER);
 
 
 
