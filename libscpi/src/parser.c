@@ -201,7 +201,7 @@ scpi_bool_t SCPI_Parse(scpi_t * context, char * data, int len) {
     int r;
     scpi_token_t cmd_prev = {SCPI_TOKEN_UNKNOWN, NULL, 0};
 
-    if (context == NULL) {
+    if (context == NULL || len < 0) {
         return FALSE;
     }
 

@@ -489,6 +489,8 @@ static void testIEEE4882(void) {
         char data[] = "*ESE 16;*ESE 123";
         SCPI_Parse(&scpi_context, data, 15);
         TEST_IEEE4882("*ESE?\r\n", "12" SCPI_LINE_ENDING);
+        CU_ASSERT_FALSE(SCPI_Parse(&scpi_context, data, -1));
+        TEST_IEEE4882("*ESE?\r\n", "12" SCPI_LINE_ENDING);
     }
     TEST_IEEE4882("*ESE #H20\r\n", "");
     TEST_IEEE4882("*ESR?\r\n", "0" SCPI_LINE_ENDING);
