@@ -81,6 +81,10 @@ static int flushData(scpi_t * context) {
  * @return number of bytes written
  */
 static size_t writeDelimiter(scpi_t * context) {
+    if (context->arbitrary_remaining > 0) {
+        SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
+    }
+
     if (context->output_count > 0) {
         return writeData(context, ",", 1);
     } else if (!context->first_output) {
@@ -679,7 +683,8 @@ size_t SCPI_ResultError(scpi_t * context, scpi_error_t * error) {
 /**
  * Write arbitrary block header with length
  * @param context
- * @param len
+ * @param len number of data bytes, at most 999999999; exactly len bytes must
+ *            then be written by SCPI_ResultArbitraryBlockData before any other result
  * @return
  */
 size_t SCPI_ResultArbitraryBlockHeader(scpi_t * context, size_t len) {
@@ -689,6 +694,7 @@ size_t SCPI_ResultArbitraryBlockHeader(scpi_t * context, size_t len) {
 
     /* IEEE 488.2 7.7.6.2, 8.7.9: at most 9 length digits */
     if (len > 999999999) {
+        SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
         return 0;
     }
 
@@ -698,9 +704,9 @@ size_t SCPI_ResultArbitraryBlockHeader(scpi_t * context, size_t len) {
     header_len = strlen(block_header + 2);
     block_header[1] = (char) (header_len + '0');
 
-    context->arbitrary_remaining = len;
     result  = writeDelimiter(context);
     result += writeData(context, block_header, header_len + 2);
+    context->arbitrary_remaining = len;
     if (len == 0) {
         context->output_count++;
     }

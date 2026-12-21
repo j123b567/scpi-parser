@@ -88,6 +88,31 @@ static scpi_result_t test_shortBlock(scpi_t* context) {
     return SCPI_RES_OK;
 }
 
+static scpi_result_t test_valueInBlock(scpi_t* context) {
+
+    SCPI_ResultArbitraryBlockHeader(context, 2);
+    SCPI_ResultInt32(context, 1);
+    SCPI_ResultArbitraryBlockData(context, "AB", 2);
+
+    return SCPI_RES_OK;
+}
+
+static scpi_result_t test_blockInBlock(scpi_t* context) {
+
+    SCPI_ResultArbitraryBlockHeader(context, 5);
+    SCPI_ResultArbitraryBlockHeader(context, 1);
+    SCPI_ResultArbitraryBlockData(context, "A", 1);
+
+    return SCPI_RES_OK;
+}
+
+static scpi_result_t test_longBlock(scpi_t* context) {
+
+    SCPI_ResultArbitraryBlockHeader(context, 1000000000);
+
+    return SCPI_RES_OK;
+}
+
 static double test_sample_received = NAN;
 
 static scpi_result_t SCPI_Sample(scpi_t * context) {
@@ -141,6 +166,9 @@ static const scpi_command_t scpi_commands[] = {
     { .pattern = "TEST:NUMbers#?", .callback = test_treeA,},
     { .pattern = "TEST:NEST:ERRor?", .callback = test_resultThenFail,},
     { .pattern = "TEST:SHORTblock?", .callback = test_shortBlock,},
+    { .pattern = "TEST:VALueinblock?", .callback = test_valueInBlock,},
+    { .pattern = "TEST:BLOCkinblock?", .callback = test_blockInBlock,},
+    { .pattern = "TEST:LONGblock?", .callback = test_longBlock,},
 
     { .pattern = "STUB", .callback = SCPI_Stub,},
     { .pattern = "STUB?", .callback = SCPI_StubQ,},
@@ -394,6 +422,13 @@ static void testErrorHandling(void) {
     TEST_ERROR("TEST:EMPTY?\n", "", TRUE, 0);
     TEST_ERROR("TEST:TREEA?;EMPTY?;TREEA?\n", "10;10" SCPI_LINE_ENDING, TRUE, 0);
     TEST_ERROR("TEST:SHORT?\n", "#15AB" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_SYSTEM_ERROR);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    TEST_ERROR("TEST:VAL?\n", "#121AB" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_SYSTEM_ERROR);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    TEST_ERROR("TEST:BLOC?\n", "#15#11A" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_SYSTEM_ERROR);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    TEST_ERROR("TEST:LONG?\n", "", FALSE, SCPI_ERROR_SYSTEM_ERROR);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
     TEST_ERROR("TEST:NUM99999999999?\n", "", FALSE, SCPI_ERROR_HEADER_SUFFIX_OUTOFRANGE);
     TEST_ERROR("TEST:NUM99999999999:XYZ?\n", "", FALSE, SCPI_ERROR_UNDEFINED_HEADER);
     TEST_ERROR("ABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJABCDEFGHIJ"
