@@ -40,6 +40,11 @@
 
 #include "lexer_private.h"
 
+static void skipWhiteSpace(lex_state_t * state) {
+    scpi_token_t token;
+    scpiLex_WhiteSpace(state, &token);
+}
+
 /**
  * Parse one range or single value
  * @param state lexer state
@@ -51,10 +56,14 @@
  *         SCPI_EXPR_NO_MORE - no more data
  */
 static scpi_expr_result_t numericRange(lex_state_t * state, scpi_bool_t * isRange, scpi_token_t * valueFrom, scpi_token_t * valueTo) {
+    skipWhiteSpace(state);
     if (scpiLex_DecimalNumericProgramData(state, valueFrom)) {
+        skipWhiteSpace(state);
         if (scpiLex_Colon(state, valueTo)) {
             *isRange = TRUE;
+            skipWhiteSpace(state);
             if (scpiLex_DecimalNumericProgramData(state, valueTo)) {
+                skipWhiteSpace(state);
                 return SCPI_EXPR_OK;
             } else {
                 return SCPI_EXPR_ERROR;
@@ -195,13 +204,16 @@ scpi_expr_result_t SCPI_ExprNumericListEntryDouble(scpi_t * context, scpi_parame
 static scpi_expr_result_t channelSpec(scpi_t * context, lex_state_t * state, int32_t * values, size_t length, size_t * dimensions) {
     scpi_parameter_t param;
     size_t i = 0;
+    skipWhiteSpace(state);
     while (scpiLex_DecimalNumericProgramData(state, &param)) {
         if (i < length) {
             SCPI_ParamToInt32(context, &param, &values[i]);
         }
 
+        skipWhiteSpace(state);
         if (scpiLex_SpecificCharacter(state, &param, '!')) {
             i++;
+            skipWhiteSpace(state);
         } else {
             *dimensions = i + 1;
             return SCPI_EXPR_OK;
@@ -288,6 +300,7 @@ scpi_expr_result_t SCPI_ExprChannelListEntry(scpi_t * context, scpi_parameter_t 
     lex.len = param->len - 2;
 
     /* detect channel list expression */
+    skipWhiteSpace(&lex);
     if (!scpiLex_SpecificCharacter(&lex, &token, '@')) {
         SCPI_ErrorPush(context, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
         return SCPI_EXPR_ERROR;
