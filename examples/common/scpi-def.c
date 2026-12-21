@@ -366,6 +366,8 @@ static scpi_result_t TEST_Chanlst(scpi_t *context) {
             if (res != SCPI_EXPR_NO_MORE) {
                 return SCPI_RES_ERR;
             }
+        } else {
+            return SCPI_RES_ERR;
         }
         /* do something at the end if needed */
         /* array[arr_idx].row = 0; */
