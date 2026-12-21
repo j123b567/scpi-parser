@@ -74,6 +74,33 @@ jobs:
         CFLAGS: -std=gnu99
       run: make clean all test
 
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v2
+
+    - name: install_dependencies
+      run: sudo apt-get install clang
+
+    - name: fuzz
+      run: make -C libscpi fuzz-run FUZZTIME=60
+
+    - name: fuzz_memory_allocation_free_0
+      env:
+        CPPFLAGS: -DUSE_MEMORY_ALLOCATION_FREE=0
+      run: make -C libscpi clean && make -C libscpi fuzz-run FUZZTIME=60
+
+    - name: fuzz_command_tags
+      env:
+        CPPFLAGS: -DUSE_COMMAND_TAGS=1 -DUSE_DEVICE_DEPENDENT_ERROR_INFORMATION=0
+      run: make -C libscpi clean && make -C libscpi fuzz-run FUZZTIME=60
+
+    - uses: actions/upload-artifact@v4
+      if: failure()
+      with:
+        name: fuzz-crashes
+        path: libscpi/fuzz/work/crash-*
+
   build-arm:
     runs-on: ubuntu-latest
     steps:
