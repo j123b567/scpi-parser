@@ -229,6 +229,7 @@ scpi_bool_t SCPI_Parse(scpi_t * context, char * data, int len) {
                 context->param_list.cmd_raw.length = state->programHeader.len;
 
                 result &= processCommand(context);
+                context->param_list.cmd = NULL;
             } else {
                 /* place undefined header with error */
                 /* calculate length of errorenous header and trim separators */

@@ -263,6 +263,9 @@ static void testCommandOutsideCallback(void) {
     CU_ASSERT_FALSE(SCPI_IsCmd(&scpi_context, "*IDN?"));
     CU_ASSERT_FALSE(SCPI_CommandNumbers(&scpi_context, numbers, 1, 1));
     scpi_context.param_list.cmd = cmd;
+
+    CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE?\n", 6));
+    CU_ASSERT_FALSE(SCPI_IsCmd(&scpi_context, "*ESE?"));
 }
 
 static void testCommandsHandling(void) {
