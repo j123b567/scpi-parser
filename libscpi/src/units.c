@@ -39,6 +39,7 @@
 #include <string.h>
 #include "scpi/parser.h"
 #include "scpi/units.h"
+#include "scpi/constants.h"
 #include "utils_private.h"
 #include "scpi/utils.h"
 #include "scpi/error.h"
@@ -448,7 +449,7 @@ scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special
             result = SCPI_ParamToDouble(context, &param, &(number.content.value))
                     && transformNumber(context, token.ptr, token.len, &number);
             /* SCPI-99 7.2 */
-            if (result && (number.content.value > 9.9e37 || number.content.value < -9.9e37)) {
+            if (result && (number.content.value > SCPI_STD_INFINITY || number.content.value < -SCPI_STD_INFINITY)) {
                 SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
                 result = FALSE;
             }

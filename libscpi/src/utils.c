@@ -44,6 +44,7 @@
 
 #include "utils_private.h"
 #include "scpi/utils.h"
+#include "scpi/constants.h"
 
 #if HAVE_STRNCASECMP
 #include <strings.h>
@@ -250,11 +251,11 @@ static scpi_bool_t outOfRangeToStr(double val, char * str, size_t len) {
     const char * text;
 
     if (SCPIDEFINE_isnan(val)) {
-        text = "9.91E+37";
-    } else if (val >= 9.9e37) {
-        text = "9.9E+37";
-    } else if (val <= -9.9e37) {
-        text = "-9.9E+37";
+        text = SCPI_STD_NAN_STR;
+    } else if (val >= SCPI_STD_INFINITY) {
+        text = SCPI_STD_INFINITY_STR;
+    } else if (val <= -SCPI_STD_INFINITY) {
+        text = SCPI_STD_NINFINITY_STR;
     } else {
         return FALSE;
     }

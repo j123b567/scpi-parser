@@ -54,6 +54,14 @@ extern "C" {
  */
 #define SCPI_STD_ERROR_DESC_MAX_STRING_LENGTH 255
 
+/* SCPI-99 Vol. 1, 7.2.1.4, 7.2.1.5 INFinity, NINFinity and NAN
+ * Numeric values are limited to +/-SCPI_STD_INFINITY.
+ */
+#define SCPI_STD_INFINITY 9.9e37
+#define SCPI_STD_INFINITY_STR "9.9E+37"
+#define SCPI_STD_NINFINITY_STR "-9.9E+37"
+#define SCPI_STD_NAN_STR "9.91E+37"
+
 #ifdef	__cplusplus
 }
 #endif
