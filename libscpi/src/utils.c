@@ -814,14 +814,14 @@ match_result_t matchCommand(const char * pattern, const char * cmd, size_t len, 
                 SKIP_PATTERN(2); /* for skip '[' in "[:" */
                 SKIP_CMD(1);
                 brackets++;
-            } else if ((pattern_len > 1)
+            } else if ((pattern_len > 1) && (brackets > 0)
                     && (pattern_ptr[1] == cmd_ptr[0])
                     && (pattern_ptr[0] == ']')
                     && (pattern_ptr[1] == ':')) {
                 SKIP_PATTERN(2); /* for skip ']' in "]:" */
                 SKIP_CMD(1);
                 brackets--;
-            } else if ((pattern_len > 2)
+            } else if ((pattern_len > 2) && (brackets > 0)
                     && (pattern_ptr[2] == cmd_ptr[0])
                     && (pattern_ptr[0] == ']')
                     && (pattern_ptr[1] == '[')
@@ -836,10 +836,10 @@ match_result_t matchCommand(const char * pattern, const char * cmd, size_t len, 
             }
         } else {
             SKIP_PATTERN(pattern_sep_pos);
-            if ((pattern_ptr[0] == ']') && (pattern_ptr[1] == ':')) {
+            if ((brackets > 0) && (pattern_ptr[0] == ']') && (pattern_ptr[1] == ':')) {
                 SKIP_PATTERN(2); /* for skip ']' in "]:" , pattern_ptr continue, while cmd_ptr remain unchanged */
                 brackets--;
-            } else if ((pattern_len > 2) && (pattern_ptr[0] == ']')
+            } else if ((pattern_len > 2) && (brackets > 0) && (pattern_ptr[0] == ']')
                     && (pattern_ptr[1] == '[')
                     && (pattern_ptr[2] == ':')) {
                 SKIP_PATTERN(3); /* for skip ']' in "][:" , pattern_ptr continue, while cmd_ptr remain unchanged */
@@ -852,7 +852,7 @@ match_result_t matchCommand(const char * pattern, const char * cmd, size_t len, 
         }
     }
 
-    return (result == MATCH_OK) ? suffix : MATCH_NONE;
+    return ((result == MATCH_OK) && (brackets == 0)) ? suffix : MATCH_NONE;
 #undef SKIP_PATTERN
 #undef SKIP_CMD
 }

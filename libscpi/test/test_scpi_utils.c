@@ -586,6 +586,14 @@ static void test_matchCommand() {
     CU_ASSERT_EQUAL(matchCommand(empty, "A", 1, NULL, 0, 0), FALSE);
     CU_ASSERT_EQUAL(matchCommand(empty, "A?", 2, NULL, 0, 0), FALSE);
     CU_ASSERT_EQUAL(matchCommand("A]B", "A", 1, NULL, 0, 0), FALSE);
+    CU_ASSERT_EQUAL(matchCommand("A]", "A", 1, NULL, 0, 0), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("A]]", "A", 1, NULL, 0, 0), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("A:B]", "A:B", 3, NULL, 0, 0), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("[A", "A", 1, NULL, 0, 0), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("A][:B", "A:B", 3, NULL, 0, 0), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("A][:B", "B", 1, NULL, 0, 0), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("A]:B[:C", "A:B:C", 5, NULL, 0, 0), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("A]:B[:C", "B:C", 3, NULL, 0, 0), MATCH_NONE);
     TEST_MATCH_COMMAND("A", "a", TRUE);
     TEST_MATCH_COMMAND("Ab", "a", TRUE);
     TEST_MATCH_COMMAND("Ab", "ab", TRUE);
