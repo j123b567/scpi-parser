@@ -157,9 +157,12 @@ void SCPI_RegSet(scpi_t * context, scpi_reg_name_t name, scpi_reg_val_t val) {
 
         scpi_reg_val_t ptrans;
 
-        /* SCPI-99 Vol. 1, 9: bit 15 is always 0 */
-        if ((register_type != SCPI_REG_CLASS_STB) && (register_type != SCPI_REG_CLASS_SRE)
-                && (scpi_reg_details[name].group != SCPI_REG_GROUP_ESR)) {
+        if ((register_type == SCPI_REG_CLASS_STB) || (register_type == SCPI_REG_CLASS_SRE)
+                || (scpi_reg_details[name].group == SCPI_REG_GROUP_ESR)) {
+            /* IEEE 488.2 11.2, 11.3.2, 11.5.1: 8 bit registers */
+            val &= 0xFF;
+        } else {
+            /* SCPI-99 Vol. 1, 9: bit 15 is always 0 */
             val &= 0x7FFF;
         }
 
