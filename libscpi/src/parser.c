@@ -1558,7 +1558,12 @@ int scpiParser_detectProgramMessageUnit(scpi_parser_state_t * state, char * buff
     if (result == 0) result = scpiLex_Semicolon(&lex_state, &tmp);
 
     if (!scpiLex_IsEos(&lex_state) && (result == 0)) {
-        lex_state.pos++;
+        /* IEEE 488.2 6.1.6.1.1 */
+        while (!scpiLex_IsEos(&lex_state) && (result == 0)) {
+            lex_state.pos++;
+            result = scpiLex_NewLine(&lex_state, &tmp);
+            if (result == 0) result = scpiLex_Semicolon(&lex_state, &tmp);
+        }
 
         state->programHeader.len = 1;
         state->programHeader.type = SCPI_TOKEN_INVALID;
