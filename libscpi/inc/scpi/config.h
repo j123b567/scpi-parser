@@ -114,6 +114,15 @@ extern "C" {
 #endif
 #endif
 
+/* Hide internal symbols of shared library. Not supported on PE/COFF and on some bare metal targets. */
+#ifndef USE_HIDDEN_VISIBILITY
+#if SYSTEM_TYPE == SYSTEM_FULL_BLOWN && !defined(_WIN32) && !defined(__CYGWIN__)
+#define USE_HIDDEN_VISIBILITY 1
+#else
+#define USE_HIDDEN_VISIBILITY 0
+#endif
+#endif
+
 #ifndef USE_COMMAND_TAGS
 #define USE_COMMAND_TAGS 1
 #endif

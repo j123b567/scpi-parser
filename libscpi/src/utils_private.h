@@ -46,7 +46,7 @@
 extern "C" {
 #endif
 
-#if defined(__GNUC__) && (__GNUC__ >= 4)
+#if USE_HIDDEN_VISIBILITY && defined(__GNUC__) && (__GNUC__ >= 4)
 #define LOCAL __attribute__((visibility ("hidden")))
 #else
 #define LOCAL
