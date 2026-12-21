@@ -1062,6 +1062,7 @@ static void testSCPI_ParamCopyText(void) {
     {
         char value[3];
         size_t value_len;
+        scpi_error_t errCode;
         SCPI_CoreCls(&scpi_context);
         scpi_context.input_count = 0;
         scpi_context.param_list.lex_state.buffer = "\"a\"\"b\"";
@@ -1070,6 +1071,16 @@ static void testSCPI_ParamCopyText(void) {
         CU_ASSERT_TRUE(SCPI_ParamCopyText(&scpi_context, value, sizeof(value), &value_len, TRUE));
         CU_ASSERT_EQUAL(value_len, 3);
         CU_ASSERT_EQUAL(memcmp(value, "a\"b", 3), 0);
+
+        SCPI_CoreCls(&scpi_context);
+        scpi_context.input_count = 0;
+        scpi_context.param_list.lex_state.buffer = "\"abcd\"";
+        scpi_context.param_list.lex_state.len = 6;
+        scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;
+        CU_ASSERT_FALSE(SCPI_ParamCopyText(&scpi_context, value, sizeof(value), &value_len, TRUE));
+        CU_ASSERT_EQUAL(value_len, 3);
+        SCPI_ErrorPop(&scpi_context, &errCode);
+        CU_ASSERT_EQUAL(errCode.error_code, SCPI_ERROR_TOO_MUCH_DATA);
     }
     TEST_ParamCopyText("\"\"", FALSE, "", 0, TRUE, 0);
 }

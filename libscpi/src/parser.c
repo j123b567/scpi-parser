@@ -1342,6 +1342,15 @@ scpi_bool_t SCPI_ParamArbitraryBlock(scpi_t * context, const char ** value, size
     return result;
 }
 
+/**
+ * Copy string parameter to buffer, NUL is appended only if there is room
+ * @param context
+ * @param buffer
+ * @param buffer_len
+ * @param copy_len - number of characters copied
+ * @param mandatory
+ * @return TRUE on success, FALSE on error, e.g. -223 if the text does not fit
+ */
 scpi_bool_t SCPI_ParamCopyText(scpi_t * context, char * buffer, size_t buffer_len, size_t * copy_len, scpi_bool_t mandatory) {
     scpi_bool_t result;
     scpi_parameter_t param;
@@ -1363,6 +1372,8 @@ scpi_bool_t SCPI_ParamCopyText(scpi_t * context, char * buffer, size_t buffer_le
                 quote = param.type == SCPI_TOKEN_SINGLE_QUOTE_PROGRAM_DATA ? '\'' : '"';
                 for (i_from = 1, i_to = 0; i_from < (size_t) (param.len - 1); i_from++) {
                     if (i_to >= buffer_len) {
+                        SCPI_ErrorPush(context, SCPI_ERROR_TOO_MUCH_DATA);
+                        result = FALSE;
                         break;
                     }
                     buffer[i_to] = param.ptr[i_from];
