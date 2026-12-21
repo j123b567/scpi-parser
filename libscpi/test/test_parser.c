@@ -1548,6 +1548,15 @@ static void testNumberToStr(void) {
     TEST_SCPI_NumberToStr(FALSE, 10.5, SCPI_UNIT_VOLT, "10.5 V");
     TEST_SCPI_NumberToStr(TRUE, SCPI_NUM_DEF, SCPI_UNIT_NONE, "DEFault");
 
+    {
+        scpi_number_t number;
+        char buffer[10];
+        number.special = TRUE;
+        number.content.tag = SCPI_NUM_DEF;
+        CU_ASSERT_EQUAL(SCPI_NumberToStr(&scpi_context, NULL, &number, buffer, sizeof (buffer)), 0);
+        CU_ASSERT_STRING_EQUAL(buffer, "");
+    }
+
     TEST_SCPI_NumberToStr_limited(FALSE, 10.5, SCPI_UNIT_NONE, "10.5", 1);
     TEST_SCPI_NumberToStr_limited(FALSE, 10.5, SCPI_UNIT_VOLT, "10.5 V", 1);
     TEST_SCPI_NumberToStr_limited(TRUE, SCPI_NUM_DEF, SCPI_UNIT_NONE, "DEFault", 1);

@@ -1291,6 +1291,10 @@ scpi_bool_t SCPI_ParamToChoice(scpi_t * context, scpi_parameter_t * parameter, c
 scpi_bool_t SCPI_ChoiceToName(const scpi_choice_def_t * options, int32_t tag, const char ** text) {
     int i;
 
+    if (!options) {
+        return FALSE;
+    }
+
     for (i = 0; options[i].name != NULL; i++) {
         if (options[i].tag == tag) {
             *text = options[i].name;
