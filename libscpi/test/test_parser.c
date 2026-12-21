@@ -256,6 +256,15 @@ static int clean_suite(void) {
     return 0;
 }
 
+static void testCommandOutsideCallback(void) {
+    int32_t numbers[1];
+    const scpi_command_t * cmd = scpi_context.param_list.cmd;
+    scpi_context.param_list.cmd = NULL;
+    CU_ASSERT_FALSE(SCPI_IsCmd(&scpi_context, "*IDN?"));
+    CU_ASSERT_FALSE(SCPI_CommandNumbers(&scpi_context, numbers, 1, 1));
+    scpi_context.param_list.cmd = cmd;
+}
+
 static void testCommandsHandling(void) {
 #define TEST_INPUT(data, output) {                              \
     SCPI_Input(&scpi_context, data, strlen(data));              \
@@ -2066,6 +2075,7 @@ int main() {
             || (NULL == CU_add_test(pSuite, "SCPI_ParamBool", testSCPI_ParamBool))
             || (NULL == CU_add_test(pSuite, "SCPI_ParamChoice", testSCPI_ParamChoice))
             || (NULL == CU_add_test(pSuite, "Commands handling", testCommandsHandling))
+            || (NULL == CU_add_test(pSuite, "SCPI_CommandNumbers outside callback", testCommandOutsideCallback))
             || (NULL == CU_add_test(pSuite, "Error handling", testErrorHandling))
             || (NULL == CU_add_test(pSuite, "Device dependent error handling", testErrorHandlingDeviceDependent))
             || (NULL == CU_add_test(pSuite, "IEEE 488.2 Mandatory commands", testIEEE4882))

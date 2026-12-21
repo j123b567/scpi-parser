@@ -1681,6 +1681,10 @@ scpi_bool_t SCPI_Match(const char * pattern, const char * value, size_t len) {
 }
 
 scpi_bool_t SCPI_CommandNumbers(scpi_t * context, int32_t * numbers, size_t len, int32_t default_value) {
+    if (!context->param_list.cmd) {
+        return FALSE;
+    }
+
     return matchCommand(context->param_list.cmd->pattern, context->param_list.cmd_raw.data, context->param_list.cmd_raw.length, numbers, len, default_value);
 }
 
