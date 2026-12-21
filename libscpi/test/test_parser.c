@@ -1126,6 +1126,8 @@ static void testNumericList(void) {
     TEST_NumericListInt("(1,x)", 1, FALSE, 0, 0, SCPI_EXPR_ERROR, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
     TEST_NumericListInt("(1,)", 1, FALSE, 0, 0, SCPI_EXPR_ERROR, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
     TEST_NumericListInt("()", 0, FALSE, 0, 0, SCPI_EXPR_NO_MORE, 0);
+    TEST_NumericListInt("(5000000000)", 0, FALSE, 0, 0, SCPI_EXPR_ERROR, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_NumericListInt("(1:5000000000)", 0, FALSE, 0, 0, SCPI_EXPR_ERROR, SCPI_ERROR_DATA_OUT_OF_RANGE);
 
     TEST_NumericListInt("( 1 , 2 : 5 , 7 )", 1, TRUE, 2, 5, SCPI_EXPR_OK, 0);
     TEST_NumericListInt("( 1 , 2 : 5 , 7 )", 2, FALSE, 7, 0, SCPI_EXPR_OK, 0);
@@ -1217,6 +1219,8 @@ static void testChannelList(void) {
     TEST_ChannelList("( @ 1 , 2 ! 5 : 3 ! 6 )", 1, 2, TRUE, 2, (2, 5), (3, 6), SCPI_EXPR_OK, 0);
     TEST_ChannelList("( @ 1 , 2 ! 5 : 3 ! 6 )", 2, 2, FALSE, 0, (0), (0), SCPI_EXPR_NO_MORE, 0);
     TEST_ChannelList("(@1 2)", 1, 1, FALSE, 0, (0), (0), SCPI_EXPR_ERROR, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
+    TEST_ChannelList("(@5000000000)", 0, 1, FALSE, 0, (0), (0), SCPI_EXPR_ERROR, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_ChannelList("(@1:2!5000000000)", 0, 2, FALSE, 0, (0), (0), SCPI_EXPR_ERROR, SCPI_ERROR_DATA_OUT_OF_RANGE);
 
     TEST_ChannelList("(@1,)", 1, 1, FALSE, 0, (0), (0), SCPI_EXPR_ERROR, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
     TEST_ChannelList("(@1,2:)", 1, 1, FALSE, 0, (0), (0), SCPI_EXPR_ERROR, SCPI_ERROR_EXPRESSION_PARSING_ERROR);

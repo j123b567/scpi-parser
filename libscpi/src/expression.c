@@ -153,9 +153,9 @@ scpi_expr_result_t SCPI_ExprNumericListEntryInt(scpi_t * context, scpi_parameter
     res = SCPI_ExprNumericListEntry(context, param, index, &range, &paramFrom, &paramTo);
     if (res == SCPI_EXPR_OK) {
         *isRange = range;
-        SCPI_ParamToInt32(context, &paramFrom, valueFrom);
-        if (range) {
-            SCPI_ParamToInt32(context, &paramTo, valueTo);
+        if (!SCPI_ParamToInt32(context, &paramFrom, valueFrom)
+                || (range && !SCPI_ParamToInt32(context, &paramTo, valueTo))) {
+            res = SCPI_EXPR_ERROR;
         }
     }
 
@@ -206,8 +206,8 @@ static scpi_expr_result_t channelSpec(scpi_t * context, lex_state_t * state, int
     size_t i = 0;
     skipWhiteSpace(state);
     while (scpiLex_DecimalNumericProgramData(state, &param)) {
-        if (i < length) {
-            SCPI_ParamToInt32(context, &param, &values[i]);
+        if (i < length && !SCPI_ParamToInt32(context, &param, &values[i])) {
+            return SCPI_EXPR_ERROR;
         }
 
         skipWhiteSpace(state);
