@@ -235,7 +235,7 @@ scpi_bool_t SCPI_Parse(scpi_t * context, char * data, int len) {
                 char * header = state->programHeader.ptr;
                 size_t r2 = data + r - header;
                 while (r2 > 0 && (header[r2 - 1] == '\r' || header[r2 - 1] == '\n'
-                        || header[r2 - 1] == ';' || header[r2 - 1] == ' ' || header[r2 - 1] == '\t')) r2--;
+                        || header[r2 - 1] == ';' || isWhiteSpace(header[r2 - 1]))) r2--;
                 SCPI_ErrorPushEx(context, SCPI_ERROR_UNDEFINED_HEADER, header, r2);
                 result = FALSE;
             }
@@ -799,7 +799,7 @@ static scpi_bool_t ParamDecimalWithinLimits(scpi_t * context, scpi_parameter_t *
     size_t mantissa_len = 0;
     long exponent = 0;
 
-    while (i < len && (str[i] == ' ' || str[i] == '\t' || str[i] == '+' || str[i] == '-')) {
+    while (i < len && (isWhiteSpace(str[i]) || str[i] == '+' || str[i] == '-')) {
         i++;
     }
     while (i < len && str[i] == '0') {
@@ -808,7 +808,7 @@ static scpi_bool_t ParamDecimalWithinLimits(scpi_t * context, scpi_parameter_t *
     for (; i < len && (str[i] == '.' || (str[i] >= '0' && str[i] <= '9')); i++) {
         mantissa_len++;
     }
-    while (i < len && (str[i] == ' ' || str[i] == '\t' || str[i] == 'e' || str[i] == 'E' || str[i] == '+' || str[i] == '-')) {
+    while (i < len && (isWhiteSpace(str[i]) || str[i] == 'e' || str[i] == 'E' || str[i] == '+' || str[i] == '-')) {
         i++;
     }
     for (; i < len && str[i] >= '0' && str[i] <= '9' && exponent <= 32000; i++) {

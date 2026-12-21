@@ -299,7 +299,7 @@ static size_t strBaseToUInt64Wrap(const char * str, size_t len, uint64_t * val, 
     scpi_bool_t negative = FALSE;
     int digit;
 
-    while (i < len && (str[i] == ' ' || str[i] == '\t')) {
+    while (i < len && isWhiteSpace(str[i])) {
         i++;
     }
     if (i < len && (str[i] == '+' || str[i] == '-')) {
@@ -414,7 +414,7 @@ size_t strDecimalToUInt64(const char * str, size_t len, uint64_t * magnitude, sc
         return 0;
     }
 
-    while (i < end && (str[i] == ' ' || str[i] == '\t')) {
+    while (i < end && isWhiteSpace(str[i])) {
         i++;
     }
     if (i < end && (str[i] == '+' || str[i] == '-')) {
@@ -508,7 +508,7 @@ size_t strToDouble(const char * str, size_t len, double * val) {
     char buffer[32];
     size_t buffer_len;
 
-    while (i < len && (str[i] == ' ' || str[i] == '\t')) {
+    while (i < len && isWhiteSpace(str[i])) {
         i++;
     }
     if (i < len && (str[i] == '+' || str[i] == '-')) {
@@ -655,6 +655,11 @@ scpi_bool_t compareStrAndNum(const char * str1, size_t len1, const char * str2, 
     return result;
 }
 
+/* IEEE 488.2 7.4.1.2, except CR which is accepted as a message terminator */
+scpi_bool_t isWhiteSpace(int c) {
+    return (c >= 0 && c <= 0x20 && c != '\n' && c != '\r') ? TRUE : FALSE;
+}
+
 /**
  * Count white spaces from the beggining
  * @param cmd - command
@@ -664,7 +669,7 @@ scpi_bool_t compareStrAndNum(const char * str1, size_t len1, const char * str2, 
 size_t skipWhitespace(const char * cmd, size_t len) {
     size_t i;
     for (i = 0; i < len; i++) {
-        if (!isspace((unsigned char) cmd[i])) {
+        if (!isWhiteSpace(cmd[i])) {
             return i;
         }
     }

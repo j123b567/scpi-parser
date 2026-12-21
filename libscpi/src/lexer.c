@@ -40,6 +40,7 @@
 #include <string.h>
 
 #include "lexer_private.h"
+#include "utils_private.h"
 #include "scpi/error.h"
 
 /**
@@ -48,10 +49,7 @@
  * @return 
  */
 static int isws(int c) {
-    if ((c == ' ') || (c == '\t')) {
-        return 1;
-    }
-    return 0;
+    return isWhiteSpace(c);
 }
 
 /**

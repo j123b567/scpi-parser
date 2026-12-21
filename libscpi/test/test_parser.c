@@ -339,6 +339,14 @@ static void testErrorHandling(void) {
     TEST_ERROR("*ESE? 1 % 2, 3;*ESE?\r\n", "0\r\n", FALSE, SCPI_ERROR_INVALID_CHARACTER);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
     TEST_ERROR("*ESE? %\r\n*ESE?\r\n", "0\r\n", FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE\x0b" "16;*ESE?\f\r\n", "16\r\n", TRUE, 0);
+    TEST_ERROR("*ESE\x01" "32 ;*ESE?\x1f\r\n", "32\r\n", TRUE, 0);
+    output_buffer_clear();
+    error_buffer_clear();
+    CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE 8\0;*ESE?;*ESE 0\r\n", 22));
+    CU_ASSERT_STRING_EQUAL("8\r\n", output_buffer);
+    TEST_ERROR("*ESE?\xa0\r\n", "", FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE 2\r*ESE?\r*ESE 0\r", "2\r\n", TRUE, 0);
     SCPI_Input(&scpi_context, "%% abc", 6);
     SCPI_Input(&scpi_context, " def", 4);
     TEST_ERROR(";*ESE?\r\n", "0\r\n", FALSE, SCPI_ERROR_INVALID_CHARACTER);
@@ -662,6 +670,7 @@ static void testSCPI_ParamInt32(void) {
     TEST_ParamInt32("0.049e2", TRUE, 5, TRUE, 0);
     TEST_ParamInt32("4e-2", TRUE, 0, TRUE, 0);
     TEST_ParamInt32(".5", TRUE, 1, TRUE, 0);
+    TEST_ParamInt32("2\vE\f1", TRUE, 20, TRUE, 0);
     TEST_ParamInt32("0e32001", TRUE, 0, FALSE, SCPI_ERROR_EXPONENT_TOO_LONG);
     TEST_ParamInt32("1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e-255", TRUE, 0, FALSE, SCPI_ERROR_TOO_MANY_DIGITS);
     TEST_ParamInt32("-2147483648", TRUE, INT32_MIN, TRUE, 0);
@@ -921,6 +930,8 @@ static void testSCPI_ParamDouble(void) {
     TEST_ParamDouble("#Q10", TRUE, 8, TRUE, 0);
     TEST_ParamDouble("#HFFFFFFFF", TRUE, 0xFFFFFFFFu, TRUE, 0);
     TEST_ParamDouble("1 E 3", TRUE, 1000, TRUE, 0);
+    TEST_ParamDouble("1\vE\f3", TRUE, 1000, TRUE, 0);
+    TEST_ParamDouble("1\vE\f32001", TRUE, 0, FALSE, SCPI_ERROR_EXPONENT_TOO_LONG);
 
     TEST_ParamDouble("", TRUE, 0, FALSE, SCPI_ERROR_MISSING_PARAMETER); /* missing parameter */
     TEST_ParamDouble("abcd", TRUE, 0, FALSE, SCPI_ERROR_DATA_TYPE_ERROR); /* Data type error */
@@ -1316,6 +1327,7 @@ static void testParamNumber(void) {
     TEST_ParamNumber("1.2e-1V", TRUE, FALSE, SCPI_NUM_NUMBER, 0.12, SCPI_UNIT_VOLT, 10, TRUE, 0);
     TEST_ParamNumber("1.2mV", TRUE, FALSE, SCPI_NUM_NUMBER, 0.0012, SCPI_UNIT_VOLT, 10, TRUE, 0);
     TEST_ParamNumber("100 OHM", TRUE, FALSE, SCPI_NUM_NUMBER, 100, SCPI_UNIT_OHM, 10, TRUE, 0);
+    TEST_ParamNumber("100\vOHM", TRUE, FALSE, SCPI_NUM_NUMBER, 100, SCPI_UNIT_OHM, 10, TRUE, 0);
     TEST_ParamNumber("min", TRUE, TRUE, SCPI_NUM_MIN, 0, SCPI_UNIT_NONE, 10, TRUE, 0);
     TEST_ParamNumber("infinity", TRUE, TRUE, SCPI_NUM_INF, 0, SCPI_UNIT_NONE, 10, TRUE, 0);
     TEST_ParamNumber("\"1\"", TRUE, FALSE, SCPI_NUM_NUMBER, 0, SCPI_UNIT_NONE, 10, FALSE, SCPI_ERROR_DATA_TYPE_ERROR);
