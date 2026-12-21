@@ -680,6 +680,12 @@ size_t SCPI_ResultArbitraryBlockHeader(scpi_t * context, size_t len) {
     size_t result = 0;
     char block_header[12];
     size_t header_len;
+
+    /* IEEE 488.2 7.7.6.2, 8.7.9: at most 9 length digits */
+    if (len > 999999999) {
+        return 0;
+    }
+
     block_header[0] = '#';
     SCPI_UInt32ToStrBase((uint32_t) len, block_header + 2, 10, 10);
 

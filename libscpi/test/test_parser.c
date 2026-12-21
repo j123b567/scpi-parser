@@ -1626,6 +1626,11 @@ static void testResultArbitraryBlock(void) {
     TEST_Result(ArbitraryBlockString, "a\r\n", "#13a\r\n");
     TEST_Result(ArbitraryBlockString, "X1234567890", "#211X1234567890");
     TEST_Result(ArbitraryBlockString, "X1234567890\x80x", "#213X1234567890\x80x");
+
+    TEST_Result(ArbitraryBlockHeader, 999999999, "#9999999999");
+    scpi_context.arbitrary_remaining = 0;
+    TEST_Result(ArbitraryBlockHeader, 1000000000, "");
+    CU_ASSERT_EQUAL(scpi_context.arbitrary_remaining, 0);
 }
 
 static void testResultArray(void) {
