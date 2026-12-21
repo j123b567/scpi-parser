@@ -1669,6 +1669,19 @@ static void testErrorQueueZeroSize(void) {
     CU_ASSERT_EQUAL(SCPI_ErrorCount(&context), 0);
 }
 
+static void testErrorEsrBits(void) {
+    const int16_t codes[] = {-100, -199, -200, -299, -300, -399, 1, 32767, -400, -499, -500, -599, -600, -699, -700, -799, -800, -899, -1, -99, -900};
+    const scpi_reg_val_t bits[] = {ESR_CER, ESR_CER, ESR_EER, ESR_EER, ESR_DER, ESR_DER, ESR_DER, ESR_DER, ESR_QER, ESR_QER, ESR_PON, ESR_PON, ESR_URQ, ESR_URQ, ESR_REQ, ESR_REQ, ESR_OPC, ESR_OPC, 0, 0, 0};
+    size_t i;
+
+    for (i = 0; i < sizeof (codes) / sizeof (codes[0]); i++) {
+        error_buffer_clear();
+        SCPI_ErrorPush(&scpi_context, codes[i]);
+        CU_ASSERT_EQUAL(SCPI_RegGet(&scpi_context, SCPI_REG_ESR), bits[i]);
+    }
+    error_buffer_clear();
+}
+
 static void testErrorQueue(void) {
     scpi_error_t val;
     SCPI_ErrorClear(&scpi_context);
@@ -1878,6 +1891,7 @@ int main() {
             || (NULL == CU_add_test(pSuite, "SCPI_ParamArray", testParamArray))
             || (NULL == CU_add_test(pSuite, "SCPI_NumberToStr", testNumberToStr))
             || (NULL == CU_add_test(pSuite, "SCPI_ErrorQueue", testErrorQueue))
+            || (NULL == CU_add_test(pSuite, "SCPI_ErrorPush ESR bits", testErrorEsrBits))
             || (NULL == CU_add_test(pSuite, "SCPI_ErrorQueue zero size", testErrorQueueZeroSize))
             || (NULL == CU_add_test(pSuite, "Incomplete arbitrary parameter", testIncompleteArbitraryParameter))
             || (NULL == CU_add_test(pSuite, "Incomplete text parameter", testIncompleteTextParameter))
