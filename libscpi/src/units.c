@@ -366,7 +366,7 @@ static scpi_bool_t transformNumber(scpi_t * context, const char * unit, size_t l
 /**
  * Parse parameter as number, number with unit or special value (min, max, default, ...)
  * @param context
- * @param value return value
+ * @param value return value, unchanged if FALSE is returned
  * @param mandatory if the parameter is mandatory
  * @return
  */
@@ -376,6 +376,7 @@ scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special
     scpi_parameter_t param;
     scpi_bool_t result;
     int32_t tag;
+    scpi_number_t number;
 
     if (!value) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
@@ -399,8 +400,8 @@ scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special
         case SCPI_TOKEN_BINNUM:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
         case SCPI_TOKEN_PROGRAM_MNEMONIC:
-            value->unit = SCPI_UNIT_NONE;
-            value->special = FALSE;
+            number.unit = SCPI_UNIT_NONE;
+            number.special = FALSE;
             result = TRUE;
             break;
         default:
@@ -411,16 +412,16 @@ scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
         case SCPI_TOKEN_PROGRAM_MNEMONIC:
-            value->base = 10;
+            number.base = 10;
             break;
         case SCPI_TOKEN_BINNUM:
-            value->base = 2;
+            number.base = 2;
             break;
         case SCPI_TOKEN_HEXNUM:
-            value->base = 16;
+            number.base = 16;
             break;
         case SCPI_TOKEN_OCTNUM:
-            value->base = 8;
+            number.base = 8;
             break;
         default:
             break;
@@ -431,15 +432,15 @@ scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special
         case SCPI_TOKEN_HEXNUM:
         case SCPI_TOKEN_OCTNUM:
         case SCPI_TOKEN_BINNUM:
-            result = SCPI_ParamToDouble(context, &param, &(value->content.value));
+            result = SCPI_ParamToDouble(context, &param, &(number.content.value));
             break;
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
             scpiLex_DecimalNumericProgramData(&state, &token);
             scpiLex_WhiteSpace(&state, &token);
             scpiLex_SuffixProgramData(&state, &token);
 
-            result = SCPI_ParamToDouble(context, &param, &(value->content.value))
-                    && transformNumber(context, token.ptr, token.len, value);
+            result = SCPI_ParamToDouble(context, &param, &(number.content.value))
+                    && transformNumber(context, token.ptr, token.len, &number);
             break;
         case SCPI_TOKEN_PROGRAM_MNEMONIC:
             scpiLex_WhiteSpace(&state, &token);
@@ -448,14 +449,18 @@ scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special
             /* convert string to special number type */
             result = SCPI_ParamToChoice(context, &token, special, &tag);
             if (result) {
-                value->special = TRUE;
-                value->content.tag = tag;
+                number.special = TRUE;
+                number.content.tag = tag;
             }
 
             break;
         default:
             SCPI_ErrorPush(context, SCPI_ERROR_DATA_TYPE_ERROR);
             result = FALSE;
+    }
+
+    if (result) {
+        *value = number;
     }
 
     return result;

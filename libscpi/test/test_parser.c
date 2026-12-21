@@ -1408,18 +1408,34 @@ static void testParamIsValid(void) {
     CU_ASSERT_EQUAL(errCode.error_code, SCPI_ERROR_MISSING_PARAMETER);
 }
 
+#define TEST_ParamNumberUnchanged(data, choices, expected_error_code) {                \
+    scpi_number_t value;                                                                \
+    scpi_error_t errCode;                                                               \
+    value.special = TRUE;                                                               \
+    value.content.tag = SCPI_NUM_DEF;                                                   \
+    value.unit = SCPI_UNIT_VOLT;                                                        \
+    value.base = 16;                                                                    \
+    SCPI_CoreCls(&scpi_context);                                                        \
+    scpi_context.input_count = 0;                                                       \
+    scpi_context.param_list.lex_state.buffer = data;                                    \
+    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
+    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    CU_ASSERT_FALSE(SCPI_ParamNumber(&scpi_context, choices, &value, TRUE));            \
+    CU_ASSERT_TRUE(value.special);                                                      \
+    CU_ASSERT_EQUAL(value.content.tag, SCPI_NUM_DEF);                                   \
+    CU_ASSERT_EQUAL(value.unit, SCPI_UNIT_VOLT);                                        \
+    CU_ASSERT_EQUAL(value.base, 16);                                                    \
+    SCPI_ErrorPop(&scpi_context, &errCode);                                             \
+    CU_ASSERT_EQUAL(errCode.error_code, expected_error_code);                           \
+    SCPI_ErrorClear(&scpi_context);                                                     \
+}
+
 static void testParamNumber(void) {
-    {
-        scpi_number_t value;
-        SCPI_CoreCls(&scpi_context);
-        scpi_context.input_count = 0;
-        scpi_context.param_list.lex_state.buffer = "MAX";
-        scpi_context.param_list.lex_state.len = 3;
-        scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;
-        CU_ASSERT_FALSE(SCPI_ParamNumber(&scpi_context, NULL, &value, TRUE));
-        CU_ASSERT_FALSE(value.special);
-        SCPI_ErrorClear(&scpi_context);
-    }
+    TEST_ParamNumberUnchanged("MAX", NULL, SCPI_ERROR_SYSTEM_ERROR);
+    TEST_ParamNumberUnchanged("MAXX", scpi_special_numbers_def, SCPI_ERROR_ILLEGAL_PARAMETER_VALUE);
+    TEST_ParamNumberUnchanged("1 XYZ", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
+    TEST_ParamNumberUnchanged("\"1\"", scpi_special_numbers_def, SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_ParamNumberUnchanged("", scpi_special_numbers_def, SCPI_ERROR_MISSING_PARAMETER);
     TEST_ParamNumber("1", TRUE, FALSE, SCPI_NUM_NUMBER, 1, SCPI_UNIT_NONE, 10, TRUE, 0);
     TEST_ParamNumber("#Q20", TRUE, FALSE, SCPI_NUM_NUMBER, 16, SCPI_UNIT_NONE, 8, TRUE, 0);
     TEST_ParamNumber("#H20", TRUE, FALSE, SCPI_NUM_NUMBER, 32, SCPI_UNIT_NONE, 16, TRUE, 0);
