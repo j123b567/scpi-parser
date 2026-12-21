@@ -234,7 +234,9 @@ scpi_bool_t SCPI_Parse(scpi_t * context, char * data, int len) {
                 SCPI_ErrorPushEx(context, SCPI_ERROR_UNDEFINED_HEADER, data, r2);
                 result = FALSE;
             }
-            cmd_prev = state->programHeader;
+            if (state->programHeader.ptr[0] != '*') {
+                cmd_prev = state->programHeader;
+            }
         }
 
         if (r < len) {
