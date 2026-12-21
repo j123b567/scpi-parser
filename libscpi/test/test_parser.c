@@ -1763,7 +1763,9 @@ static void testNumberToStr(void) {
     memset(buffer, 0xaa, 100);\
     size_t res_len;\
     res_len = SCPI_NumberToStr(&scpi_context, scpi_special_numbers_def, &number, buffer, limit);\
-    size_t expected_len = SCPIDEFINE_strnlen(expected_result, limit - 1);\
+    size_t expected_max = (limit) - 1;\
+    size_t expected_len = strlen(expected_result);\
+    if (expected_len > expected_max) expected_len = expected_max;\
     CU_ASSERT_NSTRING_EQUAL(buffer, expected_result, expected_len);\
     CU_ASSERT_EQUAL(buffer[expected_len], 0);\
     CU_ASSERT_EQUAL((unsigned char)buffer[limit], 0xaa);\
