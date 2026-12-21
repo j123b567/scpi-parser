@@ -338,6 +338,7 @@ static void testErrorHandling(void) {
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
     TEST_ERROR("*ESE? 1 % 2, 3;*ESE?\r\n", "0\r\n", FALSE, SCPI_ERROR_INVALID_CHARACTER);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    TEST_ERROR("*ESE? %\r\n*ESE?\r\n", "0\r\n", FALSE, SCPI_ERROR_INVALID_CHARACTER);
     SCPI_Input(&scpi_context, "%% abc", 6);
     SCPI_Input(&scpi_context, " def", 4);
     TEST_ERROR(";*ESE?\r\n", "0\r\n", FALSE, SCPI_ERROR_INVALID_CHARACTER);

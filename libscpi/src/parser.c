@@ -366,7 +366,7 @@ scpi_bool_t SCPI_Input(scpi_t * context, const char * data, int len) {
             totcmdlen += cmdlen;
 
             if (context->parser_state.termination == SCPI_MESSAGE_TERMINATION_NL) {
-                result = SCPI_Parse(context, context->buffer.data, totcmdlen);
+                result &= SCPI_Parse(context, context->buffer.data, totcmdlen);
                 memmove(context->buffer.data, context->buffer.data + totcmdlen, context->buffer.position - totcmdlen);
                 context->buffer.position -= totcmdlen;
                 totcmdlen = 0;
