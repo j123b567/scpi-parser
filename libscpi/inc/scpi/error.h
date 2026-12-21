@@ -84,7 +84,7 @@ extern "C" {
     XE(SCPI_ERROR_NUMERIC_DATA_NOT_ALLOWED,     -128, "Numeric data not allowed")                     \
     XE(SCPI_ERROR_SUFFIX_ERROR,                 -130, "Suffix error")                                 \
     X(SCPI_ERROR_INVALID_SUFFIX,                -131, "Invalid suffix")                               \
-    XE(SCPI_ERROR_SUFFIX_TOO_LONG,              -134, "Suffix too long")                              \
+    X(SCPI_ERROR_SUFFIX_TOO_LONG,               -134, "Suffix too long")                              \
     X(SCPI_ERROR_SUFFIX_NOT_ALLOWED,            -138, "Suffix not allowed")                           \
     XE(SCPI_ERROR_CHARACTER_DATA_ERROR,         -140, "Character data error")                         \
     XE(SCPI_ERROR_INVAL_CHARACTER_DATA,         -141, "Invalid character data")                       \

@@ -350,6 +350,12 @@ static scpi_bool_t transformNumber(scpi_t * context, const char * unit, size_t l
         return TRUE;
     }
 
+    /* IEEE 488.2 7.7.3.4 */
+    if (len - s > 12) {
+        SCPI_ErrorPush(context, SCPI_ERROR_SUFFIX_TOO_LONG);
+        return FALSE;
+    }
+
     unitDef = translateUnit(context->units, unit + s, len - s);
 
     if (unitDef == NULL) {
