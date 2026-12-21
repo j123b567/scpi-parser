@@ -789,11 +789,49 @@ scpi_bool_t SCPI_ParamIsNumber(scpi_parameter_t * parameter, scpi_bool_t suffixA
     }
 }
 
+/* IEEE 488.2 7.7.2.4.1 */
+static scpi_bool_t ParamDecimalWithinLimits(scpi_t * context, scpi_parameter_t * parameter) {
+    const char * str = parameter->ptr;
+    size_t len = parameter->len;
+    size_t i = 0;
+    size_t mantissa_len = 0;
+    long exponent = 0;
+
+    while (i < len && (str[i] == ' ' || str[i] == '\t' || str[i] == '+' || str[i] == '-')) {
+        i++;
+    }
+    while (i < len && str[i] == '0') {
+        i++;
+    }
+    for (; i < len && (str[i] == '.' || (str[i] >= '0' && str[i] <= '9')); i++) {
+        mantissa_len++;
+    }
+    while (i < len && (str[i] == ' ' || str[i] == '\t' || str[i] == 'e' || str[i] == 'E' || str[i] == '+' || str[i] == '-')) {
+        i++;
+    }
+    for (; i < len && str[i] >= '0' && str[i] <= '9' && exponent <= 32000; i++) {
+        exponent = exponent * 10 + (str[i] - '0');
+    }
+
+    if (mantissa_len > 255) {
+        SCPI_ErrorPush(context, SCPI_ERROR_TOO_MANY_DIGITS);
+        return FALSE;
+    }
+    if (exponent > 32000) {
+        SCPI_ErrorPush(context, SCPI_ERROR_EXPONENT_TOO_LONG);
+        return FALSE;
+    }
+    return TRUE;
+}
+
 static scpi_bool_t ParamDecimalToUInt64(scpi_t * context, scpi_parameter_t * parameter, uint64_t * value, uint64_t max_positive, uint64_t max_negative) {
     uint64_t magnitude;
     scpi_bool_t negative;
     scpi_bool_t overflow;
 
+    if (!ParamDecimalWithinLimits(context, parameter)) {
+        return FALSE;
+    }
     if (strDecimalToUInt64(parameter->ptr, parameter->len, &magnitude, &negative, &overflow) == 0) {
         return FALSE;
     }
@@ -939,7 +977,8 @@ scpi_bool_t SCPI_ParamToFloat(scpi_t * context, scpi_parameter_t * parameter, fl
             break;
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
-            result = strToFloat(parameter->ptr, parameter->len, value) > 0 ? TRUE : FALSE;
+            result = ParamDecimalWithinLimits(context, parameter)
+                    && strToFloat(parameter->ptr, parameter->len, value) > 0;
             /* SCPI-99 7.2 */
             if (result && (*value > (float) 9.9e37 || *value < -(float) 9.9e37)) {
                 SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
@@ -977,7 +1016,8 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
             break;
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
-            result = strToDouble(parameter->ptr, parameter->len, value) > 0 ? TRUE : FALSE;
+            result = ParamDecimalWithinLimits(context, parameter)
+                    && strToDouble(parameter->ptr, parameter->len, value) > 0;
             /* SCPI-99 7.2 */
             if (result && (*value > 9.9e37 || *value < -9.9e37)) {
                 SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
@@ -1364,6 +1404,9 @@ scpi_bool_t SCPI_ParamBool(scpi_t * context, scpi_bool_t * value, scpi_bool_t ma
 
     if (result) {
         if (param.type == SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA) {
+            if (!ParamDecimalWithinLimits(context, &param)) {
+                return FALSE;
+            }
             strDecimalToUInt64(param.ptr, param.len, &magnitude, &negative, &overflow);
             *value = (magnitude != 0 || overflow) ? TRUE : FALSE;
         } else {
