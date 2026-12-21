@@ -36,3 +36,5 @@ examples/*/test
 *.gcno
 *.gcda
 *.gcov
+/libscpi/fuzz/fuzz_scpi
+/libscpi/fuzz/work/
