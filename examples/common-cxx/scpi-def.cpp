@@ -234,7 +234,7 @@ static scpi_result_t TEST_Chanlst(scpi_t *context) {
             chanlst_idx = 0; /* call first index */
             arr_idx = 0; /* set arr_idx to 0 */
             do { /* if valid, iterate over channel_list_param index while res == valid (do-while cause we have to do it once) */
-                res = SCPI_ExprChannelListEntry(context, &channel_list_param, chanlst_idx, &is_range, values_from, values_to, 4, &dimensions);
+                res = SCPI_ExprChannelListEntry(context, &channel_list_param, chanlst_idx, &is_range, values_from, values_to, MAXDIM, &dimensions);
                 if (is_range == FALSE) { /* still can have multiple dimensions */
                     if (dimensions == 1) {
                         /* here we have our values
@@ -319,7 +319,7 @@ static scpi_result_t TEST_Chanlst(scpi_t *context) {
                 }
                 /* increase index */
                 chanlst_idx++;
-            } while (SCPI_EXPR_OK == SCPI_ExprChannelListEntry(context, &channel_list_param, chanlst_idx, &is_range, values_from, values_to, 4, &dimensions));
+            } while (SCPI_EXPR_OK == SCPI_ExprChannelListEntry(context, &channel_list_param, chanlst_idx, &is_range, values_from, values_to, MAXDIM, &dimensions));
             /* while checks, whether incremented index is valid */
         }
         /* do something at the end if needed */
