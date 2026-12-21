@@ -172,11 +172,13 @@ void SCPI_RegSet(scpi_t * context, scpi_reg_name_t name, scpi_reg_val_t val) {
             {
                 scpi_reg_val_t stb = context->registers[SCPI_REG_STB] & ~STB_SRQ;
                 scpi_reg_val_t sre = context->registers[SCPI_REG_SRE] & ~STB_SRQ;
+                scpi_reg_val_t old_stb = register_type == SCPI_REG_CLASS_STB ? old_val & ~STB_SRQ : stb;
+                scpi_reg_val_t old_sre = register_type == SCPI_REG_CLASS_SRE ? old_val & ~STB_SRQ : sre;
 
                 if (stb & sre) {
-                    ptrans = ((old_val ^ val) & val);
                     context->registers[SCPI_REG_STB] |= STB_SRQ;
-                    if (ptrans & val) {
+                    /* IEEE 488.2 11.3.3.1 */
+                    if ((stb & sre) & ~(old_stb & old_sre)) {
                         writeControl(context, SCPI_CTRL_SRQ, context->registers[SCPI_REG_STB]);
                     }
                 } else {
