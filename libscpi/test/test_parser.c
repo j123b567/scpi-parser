@@ -1059,6 +1059,18 @@ static void testSCPI_ParamCopyText(void) {
     TEST_ParamCopyText("\"a\'c\"", TRUE, "a\'c", 3, TRUE, 0);
     TEST_ParamCopyText("\"\"", TRUE, "", 0, TRUE, 0);
     TEST_ParamCopyText("", FALSE, "", 0, FALSE, 0);
+    {
+        char value[3];
+        size_t value_len;
+        SCPI_CoreCls(&scpi_context);
+        scpi_context.input_count = 0;
+        scpi_context.param_list.lex_state.buffer = "\"a\"\"b\"";
+        scpi_context.param_list.lex_state.len = 6;
+        scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;
+        CU_ASSERT_TRUE(SCPI_ParamCopyText(&scpi_context, value, sizeof(value), &value_len, TRUE));
+        CU_ASSERT_EQUAL(value_len, 3);
+        CU_ASSERT_EQUAL(memcmp(value, "a\"b", 3), 0);
+    }
     TEST_ParamCopyText("\"\"", FALSE, "", 0, TRUE, 0);
 }
 
