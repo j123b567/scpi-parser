@@ -813,6 +813,24 @@ static void testSCPI_ParamCopyText(void) {
     TEST_ParamCopyText("\"\"", TRUE, "", 0, TRUE, 0);
     TEST_ParamCopyText("", FALSE, "", 0, FALSE, 0);
     TEST_ParamCopyText("\"\"", FALSE, "", 0, TRUE, 0);
+
+    /* Small buffer: the bound is on the copied length, not the source
+       length. A doubled quote is two source chars for one copied char,
+       so 'a''b' decodes to a'b and fits a 4-byte buffer exactly. */
+    {
+        char value[4];
+        size_t value_len;
+        char data[] = "'a''bcdef'";
+
+        SCPI_CoreCls(&scpi_context);
+        scpi_context.input_count = 0;
+        scpi_context.param_list.lex_state.buffer = data;
+        scpi_context.param_list.lex_state.len = strlen(data);
+        scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;
+        CU_ASSERT_EQUAL(SCPI_ParamCopyText(&scpi_context, value, sizeof(value), &value_len, TRUE), TRUE);
+        CU_ASSERT_STRING_EQUAL(value, "a'b");
+        CU_ASSERT_EQUAL(value_len, 3);
+    }
 }
 
 #define TEST_ParamArbitraryBlock(data, mandatory, expected_value, expected_result, expected_error_code) \
