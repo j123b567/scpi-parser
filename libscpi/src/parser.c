@@ -1604,19 +1604,23 @@ int scpiParser_parseAllProgramData(lex_state_t * state, scpi_token_t * token, in
     int result;
     scpi_token_t tmp;
     int paramCount = 0;
+    char * separator = NULL;
 
     token->len = -1;
     token->type = SCPI_TOKEN_ALL_PROGRAM_DATA;
     token->ptr = state->pos;
 
 
-    for (result = 1; result != 0; result = scpiLex_Comma(state, &tmp)) {
+    for (result = 1; result != 0; separator = state->pos, result = scpiLex_Comma(state, &tmp)) {
         token->len += result;
 
         result = scpiParser_parseProgramData(state, &tmp);
         if (tmp.type != SCPI_TOKEN_UNKNOWN) {
             token->len += result;
         } else {
+            if (separator != NULL && !scpiLex_IsEos(state)) {
+                state->pos = separator;
+            }
             token->type = SCPI_TOKEN_UNKNOWN;
             token->len = 0;
             paramCount = -1;
