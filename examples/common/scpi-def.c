@@ -237,9 +237,7 @@ static scpi_result_t TEST_ArrayQ(scpi_t * context) {
     size_t count;
 
     if (!SCPI_ParamArrayDouble(context, data, 10, &count, SCPI_FORMAT_SELECTED, FALSE)) {
-        if (SCPI_ParamErrorOccurred(context)) {
-            return SCPI_RES_ERR;
-        }
+        return SCPI_RES_ERR;
     }
     if (count == 0) {
         count = 3;

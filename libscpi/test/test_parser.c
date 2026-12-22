@@ -2304,6 +2304,38 @@ static void testResultArray(void) {
     CU_ASSERT_EQUAL(errCode.error_code, expected_error_code);                           \
 }
 
+static void testParamArrayError(void) {
+    double value[3];
+    scpi_error_t errCode;
+    size_t o_count;
+
+#define TEST_PARAM_ARRAY_ERROR(data, mandatory, result, count, error) do {              \
+    SCPI_CoreCls(&scpi_context);                                                        \
+    scpi_context.input_count = 0;                                                       \
+    paramData(data, strlen(data));                                                      \
+    CU_ASSERT_EQUAL(SCPI_ParamArrayDouble(&scpi_context, value, 3, &o_count, SCPI_FORMAT_ASCII, mandatory), result); \
+    CU_ASSERT_EQUAL(o_count, count);                                                    \
+    SCPI_ErrorPop(&scpi_context, &errCode);                                             \
+    CU_ASSERT_EQUAL(errCode.error_code, error);                                         \
+    CU_ASSERT_EQUAL(SCPI_ErrorCount(&scpi_context), 0);                                 \
+} while(0)
+
+    TEST_PARAM_ARRAY_ERROR("1,ABC,3", TRUE, FALSE, 1, SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_PARAM_ARRAY_ERROR("1,2,1e999", FALSE, FALSE, 2, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_PARAM_ARRAY_ERROR("ABC", FALSE, FALSE, 0, SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_PARAM_ARRAY_ERROR("ABC", TRUE, FALSE, 0, SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_PARAM_ARRAY_ERROR("", FALSE, TRUE, 0, 0);
+    TEST_PARAM_ARRAY_ERROR("1,2", FALSE, TRUE, 2, 0);
+
+    /* an older error of the command does not matter */
+    scpi_context.input_count = 0;
+    paramData("1,2", 3);
+    SCPI_ErrorPush(&scpi_context, SCPI_ERROR_EXECUTION_ERROR);
+    CU_ASSERT_TRUE(SCPI_ParamArrayDouble(&scpi_context, value, 3, &o_count, SCPI_FORMAT_ASCII, TRUE));
+    CU_ASSERT_EQUAL(o_count, 2);
+    SCPI_CoreCls(&scpi_context);
+}
+
 static void testParamArray(void) {
     TEST_ParamArrayDouble(double, SCPI_ParamArrayDouble, "1, 2, 3", TRUE, (1, 2, 3), TRUE, SCPI_ERROR_NO_ERROR);
     TEST_ParamArrayDouble(double, SCPI_ParamArrayDouble, "", TRUE, (0), FALSE, SCPI_ERROR_MISSING_PARAMETER);
@@ -3083,6 +3115,7 @@ int main() {
             || (NULL == CU_add_test(pSuite, "SCPI_ResultArbitraryBlock", testResultArbitraryBlock))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultArray", testResultArray))
             || (NULL == CU_add_test(pSuite, "SCPI_ParamArray", testParamArray))
+            || (NULL == CU_add_test(pSuite, "SCPI_ParamArray error in list", testParamArrayError))
             || (NULL == CU_add_test(pSuite, "SCPI_ParamArray block", testParamArrayBlock))
             || (NULL == CU_add_test(pSuite, "FORMat commands", testFormatCommands))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultArray selected format", testResultArraySelected))

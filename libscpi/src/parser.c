@@ -2002,8 +2002,11 @@ static scpi_bool_t paramArrayBinary(scpi_t * context, void * data, size_t i_coun
         return paramArrayBinary(context, data, i_count, type, sizeof (*data), o_count, format);\
     }\
     for (*o_count = 0; *o_count < i_count; (*o_count)++) {\
-        if (!func(context, &data[*o_count], mandatory)) {\
+        if (!mandatory && (context->input_count >= context->param_list.elements)) {\
             break;\
+        }\
+        if (!func(context, &data[*o_count], mandatory)) {\
+            return FALSE;\
         }\
         mandatory = FALSE;\
     }\
