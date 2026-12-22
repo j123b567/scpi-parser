@@ -498,12 +498,6 @@ struct _match_t {
 };
 typedef struct _match_t match_t;
 
-#if USE_COMMAND_SUBTABLES
-#define SUBTABLE(command) ((command)->commands)
-#else
-#define SUBTABLE(command) ((const scpi_command_t *) NULL)
-#endif
-
 static match_result_t matchTable(match_t * m, const scpi_command_t * table, const char * cmd, size_t idx);
 
 /**

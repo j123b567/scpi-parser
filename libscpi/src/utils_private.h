@@ -52,6 +52,12 @@ extern "C" {
 #define LOCAL
 #endif
 
+#if USE_COMMAND_SUBTABLES
+#define SUBTABLE(command) ((command)->commands)
+#else
+#define SUBTABLE(command) ((const scpi_command_t *) NULL)
+#endif
+
     enum _match_result_t {
         MATCH_NONE = 0,
         MATCH_OK,
