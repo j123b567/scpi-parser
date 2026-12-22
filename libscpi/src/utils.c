@@ -211,6 +211,30 @@ size_t SCPI_DoubleToStr(double val, char * str, size_t len) {
     return strlen(str);
 }
 
+/**
+ * Converts double (64 bit) value to string with selected number of significant
+ * digits, limited to SCPI range as SCPI_DoubleToStr
+ * @param val   double value
+ * @param str   converted textual representation
+ * @param len   string buffer length
+ * @param digits    number of significant digits, at least 1, limited to the
+ *                  maximum of the conversion function
+ * @return number of bytes written to str (without '\0')
+ */
+size_t doubleToStrN(double val, char * str, size_t len, unsigned int digits) {
+    if (digits > 17) {
+        digits = 17;
+    }
+    /* 1E+38 is out of range */
+    if (digits < 2 && fabs(val) >= 9.5e37) {
+        digits = 2;
+    }
+    if (!outOfRangeToStr(val, str, len)) {
+        SCPIDEFINE_doubleToStrN(val, str, len, digits);
+    }
+    return strlen(str);
+}
+
 static const double powers_of_ten[] = {
     1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
     1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22

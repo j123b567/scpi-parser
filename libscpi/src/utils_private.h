@@ -78,6 +78,7 @@ extern "C" {
     scpi_bool_t decimalToUInt64(const scpi_decimal_t * decimal, uint64_t * magnitude) LOCAL;
     double decimalToDouble(const scpi_decimal_t * decimal) LOCAL;
     float doubleToFloat(double val) LOCAL;
+    size_t doubleToStrN(double val, char * str, size_t len, unsigned int digits) LOCAL;
 
     char * strnpbrk(const char *str, size_t size, const char *set) LOCAL;
     scpi_bool_t compareStr(const char * str1, size_t len1, const char * str2, size_t len2) LOCAL;

@@ -2027,6 +2027,42 @@ static void testResultDouble(void) {
     TEST_Result(Double, -1.256e-17, "-1.256E-17");
 }
 
+#define TEST_ResultN(func, value, digits, expected_result) \
+{\
+    output_buffer_clear();\
+    scpi_context.output_state = SCPI_OUTPUT_NONE;\
+    CU_ASSERT_EQUAL(SCPI_Result##func##N(&scpi_context, (value), (digits)), strlen(expected_result));\
+    CU_ASSERT_STRING_EQUAL(output_buffer, expected_result);\
+}
+
+static void testResultDigits(void) {
+    TEST_ResultN(Float, 1.0f / 3, 0, "0.333333");
+    TEST_ResultN(Float, 1.0f / 3, 3, "0.333");
+    TEST_ResultN(Float, 1.0f / 3, 9, "0.333333343");
+    TEST_ResultN(Float, 9.8e37f, 1, "9.8E+37");
+
+    TEST_ResultN(Double, 1.0 / 3, 0, "0.333333333333333");
+    TEST_ResultN(Double, 1.0 / 3, 8, "0.33333333");
+    TEST_ResultN(Double, 12345678.9, 8, "12345679");
+    TEST_ResultN(Double, 1234567890.0, 8, "1.2345679E+09");
+    TEST_ResultN(Double, -1.25e-7, 3, "-1.25E-07");
+    TEST_ResultN(Double, 2, 8, "2");
+    TEST_ResultN(Double, 0, 8, "0");
+    TEST_ResultN(Double, 9.4e37, 1, "9E+37");
+    TEST_ResultN(Double, 9.6e37, 1, "9.6E+37");
+    TEST_ResultN(Double, -9.6e37, 1, "-9.6E+37");
+    TEST_ResultN(Double, 9.89e37, 2, "9.9E+37");
+    TEST_ResultN(Double, 1e300, 8, "9.9E+37");
+    TEST_ResultN(Double, NAN, 1, "9.91E+37");
+#if HAVE_SNPRINTF && !USE_CUSTOM_DTOSTRE
+    TEST_ResultN(Double, 0.1, 17, "0.10000000000000001");
+    TEST_ResultN(Double, 0.1, 255, "0.10000000000000001");
+#else
+    TEST_ResultN(Double, 1.0 / 3, 17, "0.333333333333333");
+    TEST_ResultN(Double, 1.0 / 3, 255, "0.333333333333333");
+#endif
+}
+
 static void testResultBool(void) {
     TEST_Result(Bool, TRUE, "1");
     TEST_Result(Bool, FALSE, "0");
@@ -2807,6 +2843,7 @@ int main() {
             || (NULL == CU_add_test(pSuite, "SCPI_ResultUInt64", testResultUInt64))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultFloat", testResultFloat))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultDouble", testResultDouble))
+            || (NULL == CU_add_test(pSuite, "SCPI_ResultFloatN, SCPI_ResultDoubleN", testResultDigits))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultBool", testResultBool))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultMnemonic", testResultMnemonic))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultText", testResultText))

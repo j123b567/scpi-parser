@@ -241,6 +241,15 @@ extern "C" {
 #define SCPIDEFINE_doubleToStr(v, s, l) SCPI_dtostre((v), (s), (l), 15, SCPI_DTOSTRE_UPPERCASE)
 #endif
 
+/* n significant digits, n is 1 to 17 */
+#if HAVE_DTOSTRE
+#define SCPIDEFINE_doubleToStrN(v, s, l, n) dtostre((v), (s), (n) - 1, DTOSTR_PLUS_SIGN | DTOSTR_ALWAYS_SIGN | DTOSTR_UPPERCASE)
+#elif USE_CUSTOM_DTOSTRE || !HAVE_SNPRINTF
+#define SCPIDEFINE_doubleToStrN(v, s, l, n) SCPI_dtostre((v), (s), (l), (n), SCPI_DTOSTRE_UPPERCASE)
+#else
+#define SCPIDEFINE_doubleToStrN(v, s, l, n) snprintf((s), (l), "%.*G", (int)(n), (v))
+#endif
+
 #if USE_DEVICE_DEPENDENT_ERROR_INFORMATION
 
   #if USE_MEMORY_ALLOCATION_FREE

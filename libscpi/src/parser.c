@@ -672,6 +672,12 @@ size_t SCPI_ResultUInt64Base(scpi_t * context, uint64_t val, int8_t base) {
     return resultUInt64BaseSign(context, val, base, FALSE);
 }
 
+static size_t resultDoubleN(scpi_t * context, double val, uint8_t digits) {
+    char buffer[32];
+    size_t len = doubleToStrN(val, buffer, sizeof (buffer), digits);
+    return SCPI_ResultCharacters(context, buffer, len);
+}
+
 /**
  * Write float (32 bit) value to the result
  * @param context
@@ -694,6 +700,30 @@ size_t SCPI_ResultDouble(scpi_t * context, double val) {
     char buffer[32];
     size_t len = SCPI_DoubleToStr(val, buffer, sizeof (buffer));
     return SCPI_ResultCharacters(context, buffer, len);
+}
+
+/**
+ * Write float (32bit) value with selected number of significant digits to the result
+ * @param context
+ * @param val
+ * @param digits - 1 to 17, or 0 for the same result as SCPI_ResultFloat;
+ *                 custom SCPI_dtostre is limited to 15 digits
+ * @return
+ */
+size_t SCPI_ResultFloatN(scpi_t * context, float val, uint8_t digits) {
+    return digits ? resultDoubleN(context, val, digits) : SCPI_ResultFloat(context, val);
+}
+
+/**
+ * Write double (64bit) value with selected number of significant digits to the result
+ * @param context
+ * @param val
+ * @param digits - 1 to 17, or 0 for the same result as SCPI_ResultDouble;
+ *                 custom SCPI_dtostre is limited to 15 digits
+ * @return
+ */
+size_t SCPI_ResultDoubleN(scpi_t * context, double val, uint8_t digits) {
+    return digits ? resultDoubleN(context, val, digits) : SCPI_ResultDouble(context, val);
 }
 
 /**
