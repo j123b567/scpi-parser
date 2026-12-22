@@ -1,6 +1,7 @@
 ---
 title: SCPI_ParamToInt32()
 category: parameters_ex
+order: 230
 ---
 
 ```c
@@ -11,21 +12,10 @@ SCPI_ParamToInt32(
     int32_t * value);
 ```
 
-Usage example
----
+Convert parameter read by [`SCPI_Parameter()`]({{ site.baseurl }}/api/SCPI_Parameter) to signed 32 bit integer.
 
-```c
-scpi_bool_t res;
-scpi_parameter_t param1;
-int32_t value = 0;
+A decimal number is rounded to the nearest integer. A value out of the range of the type gives -222 "Data out of range".
 
-res = SCPI_Parameter(context, &param1, FALSE);
+A suffix is ignored. If the parameter is not a number, the result is `FALSE` and *no error is reported*, so check the type by [`SCPI_ParamIsNumber()`]({{ site.baseurl }}/api/SCPI_ParamIsNumber) first.
 
-if (res) {
-    // Is parameter a number without suffix?
-    if (SCPI_ParamIsNumber(&param1, FALSE) {
-        // Convert parameter to int. Result is in value.
-        SCPI_ParamToInt32(context, &param1, &value);
-    }
-}
-```
+See [`SCPI_Parameter()`]({{ site.baseurl }}/api/SCPI_Parameter) for an example.

@@ -3,58 +3,82 @@ title: Command callback
 order: 20
 ---
 
-Command callback is defined as function with result of type `scpi_result_t` and one parameter - scpi context
-
 ```c
-	scpi_result_t DMM_MeasureVoltageDcQ(scpi_t * context)
+static scpi_result_t DMM_ConfigureVoltageDc(scpi_t * context) {
+    double range;
+    double resolution;
+
+    /* mandatory parameter */
+    if (!SCPI_ParamDouble(context, &range, TRUE)) {
+        return SCPI_RES_ERR;
+    }
+
+    /* optional parameter */
+    if (!SCPI_ParamDouble(context, &resolution, FALSE)) {
+        if (SCPI_ParamErrorOccurred(context)) {
+            return SCPI_RES_ERR; /* invalid parameter */
+        }
+        resolution = 0.001; /* missing parameter, use default */
+    }
+
+    configure(range, resolution);
+    return SCPI_RES_OK;
+}
 ```
 
-Command callback should return `SCPI_RES_OK` if everything goes well.
+Return `SCPI_RES_OK` on success and `SCPI_RES_ERR` on failure. If no error was reported before `SCPI_RES_ERR` is returned, -200 "Execution error" is reported. Use [`SCPI_ErrorPush()`]({{ site.baseurl }}/api/SCPI_ErrorPush) to report your own error.
 
-You can read command parameters and write command results. There are several functions to do this.
+Reading parameters
+---
 
-Every time, you call function to read parameter, it shifts pointers to the next parameter. You can't read specified parameter directly by its index - e.g. 
+Each function reads the next parameter. It is not possible to return to a previous one. If some parameters are not read by the callback, -108 "Parameter not allowed" is reported after it returns.
+
+If the argument `mandatory` is `TRUE`, a missing parameter is reported as -109 "Missing parameter".
+
+| Parameter | Function |
+|-----------|----------|
+| Integer | [`SCPI_ParamInt32()`]({{ site.baseurl }}/api/SCPI_ParamInt32), [`SCPI_ParamUInt32()`]({{ site.baseurl }}/api/SCPI_ParamUInt32), [`SCPI_ParamInt64()`]({{ site.baseurl }}/api/SCPI_ParamInt64), [`SCPI_ParamUInt64()`]({{ site.baseurl }}/api/SCPI_ParamUInt64) |
+| Floating point number | [`SCPI_ParamFloat()`]({{ site.baseurl }}/api/SCPI_ParamFloat), [`SCPI_ParamDouble()`]({{ site.baseurl }}/api/SCPI_ParamDouble) |
+| Number with unit or special value (`DEF`, `MIN`, ...) | [`SCPI_ParamNumber()`]({{ site.baseurl }}/api/SCPI_ParamNumber) |
+| Boolean | [`SCPI_ParamBool()`]({{ site.baseurl }}/api/SCPI_ParamBool) |
+| Value from a list | [`SCPI_ParamChoice()`]({{ site.baseurl }}/api/SCPI_ParamChoice) |
+| String | [`SCPI_ParamCopyText()`]({{ site.baseurl }}/api/SCPI_ParamCopyText) |
+| Arbitrary block | [`SCPI_ParamArbitraryBlock()`]({{ site.baseurl }}/api/SCPI_ParamArbitraryBlock) |
+| Raw characters of any parameter | [`SCPI_ParamCharacters()`]({{ site.baseurl }}/api/SCPI_ParamCharacters) |
+| Array of numbers | [`SCPI_ParamArrayInt32()`]({{ site.baseurl }}/api/SCPI_ParamArrayInt32), [`SCPI_ParamArrayDouble()`]({{ site.baseurl }}/api/SCPI_ParamArrayDouble), ... |
+| Numeric list, channel list | [`SCPI_Parameter()`]({{ site.baseurl }}/api/SCPI_Parameter) with [`SCPI_ExprNumericListEntryInt()`]({{ site.baseurl }}/api/SCPI_ExprNumericListEntryInt) or [`SCPI_ExprChannelListEntry()`]({{ site.baseurl }}/api/SCPI_ExprChannelListEntry) |
+| Parameter with more possible types | [`SCPI_Parameter()`]({{ site.baseurl }}/api/SCPI_Parameter) |
+
+Pointers returned by `SCPI_Parameter`, `SCPI_ParamCharacters` and `SCPI_ParamArbitraryBlock` point to the input buffer and are valid only in the callback.
+
+Writing results
+---
+
+Separators between results and the end of the response are written automatically. A query can call the functions more times to return more values.
 
 ```c
-	// pseudocode
-	param3 = read_param(3); // this is not possible
-
-	read_param();           // discard first parameter
-	read_param();           // discard second parameter
-	param3 = read_param();  // read third parameter
+static scpi_result_t DMM_StateQ(scpi_t * context) {
+    SCPI_ResultInt32(context, 10);
+    SCPI_ResultText(context, "abc");
+    SCPI_ResultBool(context, TRUE);
+    return SCPI_RES_OK; /* 10,"abc",1 */
+}
 ```
 
-If you discard some parameters, there is no way to recover them.
+| Result | Function |
+|--------|----------|
+| Integer | [`SCPI_ResultInt32()`]({{ site.baseurl }}/api/SCPI_ResultInt32), [`SCPI_ResultUInt32()`]({{ site.baseurl }}/api/SCPI_ResultUInt32) and variants for 8, 16 and 64 bits |
+| Integer in base 2, 8 or 16 | [`SCPI_ResultUInt32Base()`]({{ site.baseurl }}/api/SCPI_ResultUInt32Base) and variants for 8, 16 and 64 bits |
+| Floating point number | [`SCPI_ResultFloat()`]({{ site.baseurl }}/api/SCPI_ResultFloat), [`SCPI_ResultDouble()`]({{ site.baseurl }}/api/SCPI_ResultDouble) |
+| Number with unit | [`SCPI_NumberToStr()`]({{ site.baseurl }}/api/SCPI_NumberToStr) and [`SCPI_ResultMnemonic()`]({{ site.baseurl }}/api/SCPI_ResultMnemonic) |
+| Boolean | [`SCPI_ResultBool()`]({{ site.baseurl }}/api/SCPI_ResultBool) |
+| Value from a list | [`SCPI_ResultChoice()`]({{ site.baseurl }}/api/SCPI_ResultChoice) |
+| String | [`SCPI_ResultText()`]({{ site.baseurl }}/api/SCPI_ResultText) |
+| Text without quotes | [`SCPI_ResultMnemonic()`]({{ site.baseurl }}/api/SCPI_ResultMnemonic), [`SCPI_ResultCharacters()`]({{ site.baseurl }}/api/SCPI_ResultCharacters) |
+| Arbitrary block | [`SCPI_ResultArbitraryBlock()`]({{ site.baseurl }}/api/SCPI_ResultArbitraryBlock) |
+| Array | [`SCPI_ResultArrayInt32()`]({{ site.baseurl }}/api/SCPI_ResultArrayInt32), [`SCPI_ResultArrayDouble()`]({{ site.baseurl }}/api/SCPI_ResultArrayDouble), ... |
 
-Specifying `mandatory` parameter will introduce SCPI Error -109 "Missing parameter" if parameter is missing.
+One callback for more commands
+---
 
-These are the functions, you can use to read parameters
-
-* [`SCPI_Parameter`]({{ site.baseurl }}/api/SCPI_Parameter) - read parameter to scpi_parameter_t. This structure contains pointer to buffer and type of the parameter (program mnemonic, hex number, ....)
-* [`SCPI_ParamInt`]({{ site.baseurl }}/api/SCPI_ParamInt) - read signed 32bit integer value
-* [`SCPI_ParamUnsignedInt`]({{ site.baseurl }}/api/SCPI_ParamUnsignedInt) - read unsigned 32bit integer value
-* [`SCPI_ParamDouble`]({{ site.baseurl }}/api/SCPI_ParamDouble) - read double value
-* [`SCPI_ParamNumber`]({{ site.baseurl }}/api/SCPI_ParamNumber) - read double value with or without units or represented by special number (DEF, MIN, MAX, ...). This function is more universal then SCPI_ParamDouble.
-* [`SCPI_ParamCopyText`]({{ site.baseurl }}/api/SCPI_ParamCopyText) - read text value - must be encapsuled in ""
-* [`SCPI_ParamBool`]({{ site.baseurl }}/api/SCPI_ParamBool) - read boolean value (0, 1, on, off)
-* [`SCPI_ParamChoice`]({{ site.baseurl }}/api/SCPI_ParamChoice) - read value from predefined constants
-* [`SCPI_ParamArbitraryBlock`]({{ site.baseurl }}/api/SCPI_ParamArbitraryBlock) - read arbitrary block
-* [`SCPI_ParamCharacters`]({{ site.baseurl }}/api/SCPI_ParamCharacters) - read raw parameter characters
- 
- 
-These are the functions, you can use to write results
-
-* [`SCPI_ResultInt`]({{ site.baseurl }}/api/SCPI_ResultInt) - write integer value
-* [`SCPI_ResultIntBase`]({{ site.baseurl }}/api/SCPI_ResultIntBase) - write integer in special base
-* [`SCPI_ResultDouble`]({{ site.baseurl }}/api/SCPI_ResultDouble) - write double value
-* [`SCPI_ResultText`]({{ site.baseurl }}/api/SCPI_ResultText) - write text value encapsulated in ""
-* [`SCPI_ResultCharacters`]({{ site.baseurl }}/api/SCPI_ResultCharacters) - directly write binary data
-* [`SCPI_ResultMnemonic`]({{ site.baseurl }}/api/SCPI_ResultMnemonic) - directly write string value
-* [`SCPI_ResultArbitraryBlock`]({{ site.baseurl }}/api/SCPI_ResultArbitraryBlock) - result arbitrary data
-* [`SCPI_ResultBool`]({{ site.baseurl }}/api/SCPI_ResultBool) - write boolean value
-
-You can use function [`SCPI_NumberToStr`]({{ site.baseurl }}/api/SCPI_NumberToStr) to convert number with units to textual representation and then use [`SCPI_ResultMnemonic`]({{ site.baseurl }}/api/SCPI_ResultMnemonic) to write this to the user.
-
-You can use [`SCPI_Parameter`]({{ site.baseurl }}/api/SCPI_Parameter) in conjuction with [`SCPI_ParamIsNumber`]({{ site.baseurl }}/api/SCPI_ParamIsNumber), [`SCPI_ParamToInt`]({{ site.baseurl }}/api/SCPI_ParamToInt), [`SCPI_ParamToDouble`]({{ site.baseurl }}/api/SCPI_ParamToDouble), [`SCPI_ParamToChoice`]({{ site.baseurl }}/api/SCPI_ParamToChoice) in your own parameter type handlers.
-
-[`SCPI_ParamNumber`]({{ site.baseurl }}/api/SCPI_ParamNumber) is more universal. It can handle number with units, it can handle special numbers like `DEF`, `INF`, ... These special numbers are now defined in parameter and not in context. It is possible to define more general usage with different special numbers for different commands.
+Use [`SCPI_CmdTag()`]({{ site.baseurl }}/api/SCPI_CmdTag) or [`SCPI_IsCmd()`]({{ site.baseurl }}/api/SCPI_IsCmd) to detect the current command and [`SCPI_CommandNumbers()`]({{ site.baseurl }}/api/SCPI_CommandNumbers) to read numeric suffixes like in `OUTPut3`.
