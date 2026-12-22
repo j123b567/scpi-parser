@@ -79,6 +79,18 @@ jobs:
         CFLAGS: -DUSE_COMMAND_SUBTABLES=1 -DUSE_COMMAND_PARAMS=1
       run: make clean all test
 
+    - name: gcc-command-syntax
+      env:
+        CFLAGS: -DUSE_COMMAND_SYNTAX=1
+      run: make clean all test
+
+    - name: clang_sanitize_address_command_options
+      env:
+        CC: clang
+        CFLAGS: -g -O0 -fsanitize=address,undefined -fno-sanitize-recover=undefined -DUSE_COMMAND_SUBTABLES=1 -DUSE_COMMAND_PARAMS=1 -DUSE_COMMAND_SYNTAX=1
+        LDFLAGS: -g -fsanitize=address,undefined
+      run: make clean test
+
     - name: gcc-custom-registers
       env:
         CFLAGS: -DSCPI_USER_CONFIG -Itest/custom_registers
@@ -102,7 +114,7 @@ jobs:
 
     - name: fuzz_command_tags
       env:
-        CPPFLAGS: -DUSE_COMMAND_TAGS=1 -DUSE_COMMAND_SUBTABLES=1 -DUSE_COMMAND_PARAMS=1 -DUSE_DEVICE_DEPENDENT_ERROR_INFORMATION=0
+        CPPFLAGS: -DUSE_COMMAND_TAGS=1 -DUSE_COMMAND_SUBTABLES=1 -DUSE_COMMAND_PARAMS=1 -DUSE_COMMAND_SYNTAX=1 -DUSE_DEVICE_DEPENDENT_ERROR_INFORMATION=0
       run: make -C libscpi clean && make -C libscpi fuzz-run FUZZTIME=60
 
     - uses: actions/upload-artifact@v4

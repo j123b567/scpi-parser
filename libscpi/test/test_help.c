@@ -207,6 +207,65 @@ static void testHeadersSubtables(void) {
 }
 #endif /* USE_COMMAND_SUBTABLES */
 
+#if USE_COMMAND_SYNTAX
+static const scpi_command_t syntax_commands[] = {
+    /* SCPI-99 Vol.2 21.9.2, the example */
+    {.pattern = "[:ALPHa#]:BETA[:GAMMa]:DELTa#", .callback = SCPI_Stub, .syntax = "ON|OFF|TRIGger",},
+    {.pattern = "SYSTem:HELP:SYNTax?", .callback = SCPI_SystemHelpSyntaxQ, .syntax = "<command_header>",},
+    {.pattern = "*ESE", .callback = SCPI_CoreEse, .syntax = "<numeric_value>",},
+    {.pattern = "*IDN?", .callback = SCPI_CoreIdnQ,},
+    {.pattern = ":QUOTe", .callback = SCPI_Stub, .syntax = "\"A\"|\"\"",},
+    SCPI_CMD_LIST_END
+};
+
+static void testSyntax(void) {
+#define TEST_SYNTAX(commands, header, expected) \
+    TEST_RUN(commands, "SYST:HELP:SYNT? " header, "\"" expected "\"" SCPI_LINE_ENDING, 0)
+
+    TEST_SYNTAX(syntax_commands, "\":BETA:GAMMA:DELTA\"", "[ALPHa[1]]:BETA[:GAMMa]:DELTa[1] ON|OFF|TRIGger");
+    TEST_SYNTAX(syntax_commands, "'alph2:beta:delt13'", "[ALPHa2]:BETA[:GAMMa]:DELTa13 ON|OFF|TRIGger");
+    TEST_SYNTAX(syntax_commands, "'SYST:HELP:SYNT?'", "SYSTem:HELP:SYNTax? <command_header>");
+    TEST_SYNTAX(syntax_commands, "'*ESE'", "*ESE <numeric_value>");
+    TEST_SYNTAX(syntax_commands, "'*IDN?'", "*IDN?");
+    TEST_SYNTAX(syntax_commands, "'QUOT'", "QUOTe \"\"A\"\"|\"\"\"\"");
+
+    /* no valid command header */
+    TEST_SYNTAX(syntax_commands, "'BETA:GAMMA'", "");
+    TEST_SYNTAX(syntax_commands, "'*ESE?'", "");
+    TEST_SYNTAX(syntax_commands, "'BETA:DELT99999999999'", "");
+    TEST_SYNTAX(syntax_commands, "'BETA3:DELT'", "");
+    TEST_SYNTAX(syntax_commands, "''", "");
+
+    TEST_RUN(syntax_commands, "SYST:HELP:SYNT?", "", SCPI_ERROR_MISSING_PARAMETER);
+    TEST_RUN(syntax_commands, "SYST:HELP:SYNT? BETA", "", SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_RUN(syntax_commands, "*IDN?;:SYST:HELP:SYNT? '*IDN?'", "MA,IN,0,VER;\"*IDN?\"" SCPI_LINE_ENDING, 0);
+}
+
+#if USE_COMMAND_SUBTABLES
+static const scpi_command_t syntax_level[] = {
+    {.pattern = "", .callback = SCPI_Stub, .syntax = "<numeric_value>",},
+    {.pattern = "?", .callback = SCPI_StubQ,},
+    {.pattern = "[:IMMediate]:AMPLitude#?", .callback = SCPI_StubQ,},
+    SCPI_CMD_LIST_END
+};
+
+static const scpi_command_t syntax_subtables[] = {
+    {.pattern = "SYSTem:HELP:SYNTax?", .callback = SCPI_SystemHelpSyntaxQ, .syntax = "<command_header>",},
+    {.pattern = "OUTPut#[:SOURce]:LEVel#", .commands = syntax_level,},
+    {.pattern = "[:SENSe#]:LEVel", .commands = syntax_level,},
+    SCPI_CMD_LIST_END
+};
+
+static void testSyntaxSubtables(void) {
+    TEST_SYNTAX(syntax_subtables, "'OUTP2:LEV'", "OUTPut2[:SOURce]:LEVel[1] <numeric_value>");
+    TEST_SYNTAX(syntax_subtables, "'OUTP:LEV4:AMPL5?'", "OUTPut[1][:SOURce]:LEVel4[:IMMediate]:AMPLitude5?");
+    TEST_SYNTAX(syntax_subtables, "'LEV'", "[SENSe[1]]:LEVel <numeric_value>");
+    TEST_SYNTAX(syntax_subtables, "'SENS3:LEV?'", "[SENSe3]:LEVel?");
+    TEST_SYNTAX(syntax_subtables, "'OUTP2'", "");
+}
+#endif /* USE_COMMAND_SUBTABLES */
+#endif /* USE_COMMAND_SYNTAX */
+
 int main(void) {
     unsigned int result;
     CU_pSuite pSuite = NULL;
@@ -220,6 +279,12 @@ int main(void) {
             || (NULL == CU_add_test(pSuite, "HEADers?", testHeaders))
 #if USE_COMMAND_SUBTABLES
             || (NULL == CU_add_test(pSuite, "HEADers? with subtables", testHeadersSubtables))
+#endif
+#if USE_COMMAND_SYNTAX
+            || (NULL == CU_add_test(pSuite, "SYNTax?", testSyntax))
+#if USE_COMMAND_SUBTABLES
+            || (NULL == CU_add_test(pSuite, "SYNTax? with subtables", testSyntaxSubtables))
+#endif
 #endif
             ) {
         CU_cleanup_registry();

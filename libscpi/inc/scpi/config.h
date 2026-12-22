@@ -141,6 +141,11 @@ extern "C" {
 #define USE_COMMAND_PARAMS 0
 #endif
 
+/* Member .syntax of scpi_command_t, parameters for SYSTem:HELP:SYNTax? */
+#ifndef USE_COMMAND_SYNTAX
+#define USE_COMMAND_SYNTAX 0
+#endif
+
 #ifndef USE_DEPRECATED_FUNCTIONS
 #define USE_DEPRECATED_FUNCTIONS 1
 #endif

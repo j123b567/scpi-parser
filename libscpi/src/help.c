@@ -38,6 +38,8 @@
 
 #include "scpi/parser.h"
 #include "scpi/help.h"
+#include "scpi/error.h"
+#include "scpi/utils.h"
 #include "utils_private.h"
 
 /**
@@ -198,3 +200,112 @@ scpi_result_t SCPI_SystemHelpHeadersQ(scpi_t * context) {
     visitCommands(context->cmdlist, writeHeader, &headers);
     return SCPI_RES_OK;
 }
+
+#if USE_COMMAND_SYNTAX
+
+/* suffixes of further nodes are always shown as omitted */
+#define SYNTAX_NUMBERS 16
+
+struct _syntax_t {
+    scpi_t * context;
+    const scpi_command_t * command;
+    const char * header;
+    size_t len;
+};
+typedef struct _syntax_t syntax_t;
+
+static void writeSyntax(scpi_t * context, const char * data, size_t len) {
+    if (len > 0) {
+        context->interface->write(context, data, len);
+    }
+}
+
+/* visit_command_t, write syntax of the command and stop if it is the wanted one */
+static scpi_bool_t writeCommandSyntax(const scpi_command_t * path, const scpi_command_t * command, void * arg) {
+    const syntax_t * syntax = (const syntax_t *) arg;
+    const scpi_command_t * found = NULL;
+    int32_t numbers[SYNTAX_NUMBERS];
+    char number[12];
+    size_t idx = 0;
+    size_t len;
+    scpi_bool_t start = TRUE;
+    const char * text;
+
+    /* the command can be in a subtable with more prefixes */
+    if ((command != syntax->command)
+            || (findCommand(path, &found, syntax->header, syntax->len, numbers, SYNTAX_NUMBERS, -1) != MATCH_OK)) {
+        return FALSE;
+    }
+
+    SCPI_ResultCharacters(syntax->context, "\"", 1);
+    for (; path; path = SUBTABLE(path)) {
+        text = path->pattern;
+        while (*text != '\0') {
+            if (start && (*text != '[')) {
+                start = FALSE;
+                if (*text == ':') {
+                    text++;
+                    continue;
+                }
+            }
+            if (*text == '#') {
+                if ((idx < SYNTAX_NUMBERS) && (numbers[idx] >= 0)) {
+                    len = SCPI_Int32ToStr(numbers[idx], number, sizeof (number));
+                    writeSyntax(syntax->context, number, len);
+                } else {
+                    writeSyntax(syntax->context, "[1]", 3);
+                }
+                idx++;
+                text++;
+            } else {
+                len = start ? 1 : strcspn(text, "#");
+                writeSyntax(syntax->context, text, len);
+                text += len;
+            }
+        }
+    }
+    if (command->syntax) {
+        writeSyntax(syntax->context, " ", 1);
+        for (text = command->syntax; *text != '\0'; text += len) {
+            /* IEEE 488.2 8.7.8: a quote inside of the string is doubled */
+            if (*text == '"') {
+                writeSyntax(syntax->context, "\"", 1);
+            }
+            len = 1 + strcspn(text + 1, "\"");
+            writeSyntax(syntax->context, text, len);
+        }
+    }
+    writeSyntax(syntax->context, "\"", 1);
+    return TRUE;
+}
+
+/**
+ * SYSTem:HELP:SYNTax? <command_header>
+ * SCPI-99 Vol.2 21.9.2
+ * @param context
+ * @return
+ */
+scpi_result_t SCPI_SystemHelpSyntaxQ(scpi_t * context) {
+    scpi_parameter_t param;
+    syntax_t syntax;
+
+    if (!SCPI_Parameter(context, &param, TRUE)) {
+        return SCPI_RES_ERR;
+    }
+    if ((param.type != SCPI_TOKEN_SINGLE_QUOTE_PROGRAM_DATA) && (param.type != SCPI_TOKEN_DOUBLE_QUOTE_PROGRAM_DATA)) {
+        SCPI_ErrorPush(context, SCPI_ERROR_DATA_TYPE_ERROR);
+        return SCPI_RES_ERR;
+    }
+
+    syntax.context = context;
+    syntax.command = NULL;
+    syntax.header = param.ptr + 1;
+    syntax.len = param.len - 2;
+    if ((findCommand(context->cmdlist, &syntax.command, syntax.header, syntax.len, NULL, 0, 0) != MATCH_OK)
+            || !visitCommands(context->cmdlist, writeCommandSyntax, &syntax)) {
+        SCPI_ResultText(context, "");
+    }
+    return SCPI_RES_OK;
+}
+
+#endif /* USE_COMMAND_SYNTAX */

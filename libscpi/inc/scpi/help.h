@@ -44,6 +44,9 @@ extern "C" {
 #endif
 
     scpi_result_t SCPI_SystemHelpHeadersQ(scpi_t * context);
+#if USE_COMMAND_SYNTAX
+    scpi_result_t SCPI_SystemHelpSyntaxQ(scpi_t * context);
+#endif /* USE_COMMAND_SYNTAX */
 
 #ifdef __cplusplus
 }

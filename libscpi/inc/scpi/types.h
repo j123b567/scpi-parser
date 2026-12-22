@@ -188,7 +188,12 @@ extern "C" {
 #else
 	#define SCPI_CMD_PARAMS_END
 #endif
-	#define SCPI_CMD_LIST_END       {NULL, NULL SCPI_CMD_TAG_END SCPI_CMD_COMMANDS_END SCPI_CMD_PARAMS_END}
+#if USE_COMMAND_SYNTAX
+	#define SCPI_CMD_SYNTAX_END     , NULL
+#else
+	#define SCPI_CMD_SYNTAX_END
+#endif
+	#define SCPI_CMD_LIST_END       {NULL, NULL SCPI_CMD_TAG_END SCPI_CMD_COMMANDS_END SCPI_CMD_PARAMS_END SCPI_CMD_SYNTAX_END}
 
 
     /* scpi interface */
@@ -471,6 +476,11 @@ extern "C" {
         /* SCPI_PARAMS_xxx, or 0 not to check the number of parameters */
         uint16_t params;
 #endif /* USE_COMMAND_PARAMS */
+#if USE_COMMAND_SYNTAX
+        /* Parameters in the notation of SCPI-99 Vol.1 5.1, e.g.
+         * "<numeric_value>[,ON|OFF]", or NULL if there are none */
+        const char * syntax;
+#endif /* USE_COMMAND_SYNTAX */
     };
 
 #if USE_COMMAND_PARAMS

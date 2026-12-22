@@ -96,6 +96,14 @@ The number of parameters can be checked before the callback is called, compile w
 {.pattern = "SYSTem:HELP:HEADers?", .callback = SCPI_SystemHelpHeadersQ},
 ```
 
+Compile with `USE_COMMAND_SYNTAX=1` to support also `SYSTem:HELP:SYNTax? <command_header>` (21.9.2). Set `.syntax` of each command with parameters, in the notation of SCPI-99 Vol. 1, 5.1:
+```c
+{.pattern = "SYSTem:HELP:SYNTax?", .callback = SCPI_SystemHelpSyntaxQ, .syntax = "<command_header>"},
+{.pattern = "OUTPut#:VOLTage", .callback = SetVoltage, .syntax = "<numeric_value>"}, /* SYST:HELP:SYNT? "OUTP:VOLT" returns "OUTPut[1]:VOLTage <numeric_value>" */
+```
+
+A numeric suffix which only the callback would reject is accepted. At most 16 numeric suffixes of one header are shown.
+
 A command and its query are reported as a pair only if their patterns differ just by the `?`. Otherwise they are listed as `/nquery/` and `/qonly/`, so write optional keywords the same way in both. Numeric suffixes are reported as `{?:?}`, because the library does not know their range. A subtable must not refer back to a table which contains it.
 
 **Supported parameter types**
