@@ -204,7 +204,7 @@ extern "C" {
     typedef scpi_result_t(*scpi_write_control_t)(scpi_t * context, scpi_ctrl_name_t ctrl, scpi_reg_val_t val);
     typedef int (*scpi_error_callback_t)(scpi_t * context, int_fast16_t error);
 
-    /* scpi lexer */
+    /* program message tokens */
     enum _scpi_token_type_t {
         SCPI_TOKEN_COMMA,
         SCPI_TOKEN_SEMICOLON,
@@ -255,16 +255,43 @@ extern "C" {
         SCPI_MESSAGE_TERMINATION_NONE,
         SCPI_MESSAGE_TERMINATION_NL,
         SCPI_MESSAGE_TERMINATION_SEMICOLON,
+        SCPI_MESSAGE_TERMINATION_END
     };
     typedef enum _message_termination_t message_termination_t;
 
-    struct _scpi_parser_state_t {
-        scpi_token_t programHeader;
-        scpi_token_t programData;
-        int numberOfParameters;
-        message_termination_t termination;
+    /* internal state of the program message scanner (scanner.c) */
+    struct _scpi_scanner_t {
+        uint8_t state;
+        uint8_t digits;
+        char quote;
+        /* scpi_token_type_t, in one byte */
+        uint8_t element_type;
+        size_t pos;
+        unsigned long length;
+        size_t element_start;
+        size_t element_end;
     };
-    typedef struct _scpi_parser_state_t scpi_parser_state_t;
+    typedef struct _scpi_scanner_t scpi_scanner_t;
+
+    /* program message unit of the input scanner, the parameter scanner
+     * reads elements only */
+    struct _scpi_scan_unit_t {
+        size_t header_start;
+        size_t header_len;
+        size_t data_start;
+        int elements;
+        /* scpi_token_type_t, in one byte */
+        uint8_t header_type;
+        /* SCPI_ERROR_NO_ERROR if the unit is valid */
+        int16_t error;
+    };
+    typedef struct _scpi_scan_unit_t scpi_scan_unit_t;
+
+    enum _scpi_input_action_t {
+        SCPI_INPUT_STORE,
+        SCPI_INPUT_DISCARD
+    };
+    typedef enum _scpi_input_action_t scpi_input_action_t;
 
     typedef scpi_result_t(*scpi_command_callback_t)(scpi_t *);
 
@@ -384,7 +411,12 @@ extern "C" {
 
     struct _scpi_param_list_t {
         const scpi_command_t * cmd;
-        lex_state_t lex_state;
+        /* scanner of the program data of the command, its positions are
+         * counted from data */
+        scpi_scanner_t scanner;
+        char * data;
+        size_t end;
+        int elements;
         scpi_const_buffer_t cmd_raw;
     };
     typedef struct _scpi_param_list_t scpi_param_list_t;
@@ -425,14 +457,20 @@ extern "C" {
         scpi_command_callback_t reset;
     };
 
+    enum _scpi_output_state_t {
+        SCPI_OUTPUT_NONE,
+        SCPI_OUTPUT_MESSAGE,
+        SCPI_OUTPUT_UNIT
+    };
+    typedef enum _scpi_output_state_t scpi_output_state_t;
+
     struct _scpi_t {
         const scpi_command_t * cmdlist;
         scpi_buffer_t buffer;
         scpi_param_list_t param_list;
         scpi_interface_t * interface;
-        int_fast16_t output_count;
+        scpi_output_state_t output_state;
         int_fast16_t input_count;
-        scpi_bool_t first_output;
         scpi_bool_t cmd_error;
         scpi_fifo_t error_queue;
 #if USE_DEVICE_DEPENDENT_ERROR_INFORMATION && !USE_MEMORY_ALLOCATION_FREE
@@ -441,10 +479,12 @@ extern "C" {
         scpi_reg_val_t registers[SCPI_REG_COUNT];
         const scpi_unit_def_t * units;
         void * user_context;
-        scpi_parser_state_t parser_state;
         const char * idn[4];
         size_t arbitrary_remaining;
-        scpi_bool_t input_overrun;
+        scpi_scanner_t scanner;
+        scpi_scan_unit_t scan_unit;
+        scpi_input_action_t input_action;
+        size_t input_path;
     };
 
     enum _scpi_array_format_t {

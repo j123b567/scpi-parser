@@ -32,6 +32,7 @@
 
 #include "scpi/scpi.h"
 #include "../src/fifo_private.h"
+#include "../src/scanner_private.h"
 
 /*
  * CUnit Test Suite
@@ -199,6 +200,22 @@ static size_t output_buffer_write(const char * data, size_t len) {
 
 scpi_t scpi_context;
 
+/* set program data of the current command as the parser does */
+static void paramData(const char * data, size_t len) {
+    scpi_scanner_t s;
+    scpi_scan_unit_t u;
+    scpi_scan_event_t ev;
+
+    scpiScan_InitData(&s, &u, 0);
+    do {
+        scpiScan_Run(&s, &u, data, len, TRUE, FALSE, &ev);
+    } while (ev.type != SCPI_SCAN_UNIT);
+    scpi_context.param_list.data = (char *) data;
+    scpi_context.param_list.end = len;
+    scpi_context.param_list.elements = u.elements;
+    scpiScan_InitData(&scpi_context.param_list.scanner, NULL, 0);
+}
+
 static void error_buffer_clear(void) {
     err_buffer[0] = 0;
     err_buffer_pos = 0;
@@ -342,13 +359,39 @@ static void testCommandsHandling(void) {
     TEST_INPUT("\r\n", "MA,IN,0,VER" SCPI_LINE_ENDING);
     output_buffer_clear();
 
-    /* Test empty command at the beggining */
+    /* Test empty command at the beggining, an error, IEEE 488.2 7.3.2 */
     TEST_INPUT(";*IDN?\r\n", "MA,IN,0,VER" SCPI_LINE_ENDING);
     output_buffer_clear();
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_SYNTAX);
+    error_buffer_clear();
 
     TEST_INPUT(";", "");
     TEST_INPUT("*IDN?\r\n", "MA,IN,0,VER" SCPI_LINE_ENDING);
     output_buffer_clear();
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_SYNTAX);
+    error_buffer_clear();
+
+    /* Test empty command at END */
+    TEST_INPUT("*IDN?;", "MA,IN,0,VER");
+    CU_ASSERT_FALSE(SCPI_Input(&scpi_context, NULL, 0));
+    CU_ASSERT_STRING_EQUAL("MA,IN,0,VER" SCPI_LINE_ENDING, output_buffer);
+    output_buffer_clear();
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_SYNTAX);
+    error_buffer_clear();
+    {
+        char parse[] = "*IDN?;";
+        CU_ASSERT_FALSE(SCPI_Parse(&scpi_context, parse, 6));
+        CU_ASSERT_STRING_EQUAL("MA,IN,0,VER" SCPI_LINE_ENDING, output_buffer);
+        output_buffer_clear();
+        CU_ASSERT_EQUAL(err_buffer_pos, 1);
+        error_buffer_clear();
+    }
+
+    /* Test empty message */
+    TEST_INPUT(" \r\n", "");
 
     /* Test input "timeout" - input with length == 0 */
     TEST_INPUT("*IDN?", "");
@@ -392,16 +435,34 @@ static void testErrorHandling(void) {
     TEST_ERROR("*IDN? 12\r\n", "MA,IN,0,VER" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_PARAMETER_NOT_ALLOWED);
     TEST_ERROR("%%%;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
-    TEST_ERROR("*ESE #H0x1F;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE #H0x1F;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVAL_CHAR_IN_NUMBER);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
-    TEST_ERROR("*ESE? 1 % 2, 3;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE #B01010210;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVAL_CHAR_IN_NUMBER);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
-    TEST_ERROR("*ESE? %\r\n*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
-    TEST_ERROR("*IDN? 1,\r\n", "", FALSE, SCPI_ERROR_INVALID_CHARACTER);
-    TEST_ERROR("*ESE 5, ;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE\"1\";*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_HEADER_SEPARATOR);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
-    TEST_ERROR("*ESE 5,\r\n*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
-    TEST_ERROR("*ESE 1,2,\r\n*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE (1;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVAL_EXPRESSION);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    TEST_ERROR("*ESE? 1 % 2, 3;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_SEPARATOR);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    TEST_ERROR("*ESE? %\r\n*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_SYNTAX);
+    TEST_ERROR("*IDN? 1,\r\n", "", FALSE, SCPI_ERROR_SYNTAX);
+    TEST_ERROR("*ESE 5, ;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_SYNTAX);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    TEST_ERROR("*ESE 1;;*ESE?\r\n", "1" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_SYNTAX);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    TEST_ERROR("*ESE?;\r\n", "1" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_SYNTAX);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    TEST_ERROR("*ESE 0\r\n", "", TRUE, 0);
+    TEST_ERROR("TEST:TREEA? 1,;TREEB?\r\n", "20" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_SYNTAX);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    SCPI_Input(&scpi_context, "TEST:TREEA? 1,;", 15);
+    TEST_ERROR("TREEB?\r\n", "20" SCPI_LINE_ENDING, TRUE, 0);
+    TEST_ERROR("TEST:TREEA!;TREEB?\r\n", "", FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    CU_ASSERT_EQUAL(err_buffer[1], SCPI_ERROR_UNDEFINED_HEADER);
+    TEST_ERROR("TEST:)\r\n", "", FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE 5,\r\n*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_SYNTAX);
+    TEST_ERROR("*ESE 1,2,\r\n*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_SYNTAX);
     TEST_ERROR("*ESE? \r\n", "0" SCPI_LINE_ENDING, TRUE, 0);
     SCPI_Input(&scpi_context, "*ESE 1,#15a\n", 12);
     TEST_ERROR("bcd\n", "", FALSE, SCPI_ERROR_PARAMETER_NOT_ALLOWED);
@@ -418,7 +479,7 @@ static void testErrorHandling(void) {
     CU_ASSERT_FALSE(SCPI_Input(NULL, "*ESE 1\n", 7));
     TEST_ERROR("*ESE?\n", "0" SCPI_LINE_ENDING, TRUE, 0);
     TEST_ERROR("*ESE\r2\r;*ESE?\r\r\n", "2" SCPI_LINE_ENDING, TRUE, 0);
-    TEST_ERROR("*ESE 0\r*ESE?\n", "", FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE 0\r*ESE?\n", "", FALSE, SCPI_ERROR_INVALID_SEPARATOR);
     TEST_ERROR("*ESE 0\n", "", TRUE, 0);
     SCPI_Input(&scpi_context, "*ESE 4;*ESE?\r", 13);
     TEST_ERROR("\n*ESE 0\n", "4" SCPI_LINE_ENDING, TRUE, 0);
@@ -486,13 +547,217 @@ static void testErrorHandling(void) {
 
 
 
-    /* TODO: SCPI_ERROR_INVALID_SEPARATOR
-     * TODO: SCPI_ERROR_INVALID_SUFFIX
+    /* TODO: SCPI_ERROR_INVALID_SUFFIX
      * TODO: SCPI_ERROR_SUFFIX_NOT_ALLOWED
      * TODO: SCPI_ERROR_EXECUTION_ERROR
      * TODO: SCPI_ERROR_ILLEGAL_PARAMETER_VALUE
      */
 
+    output_buffer_clear();
+    error_buffer_clear();
+}
+
+static void inputPieces(const char * data, size_t len, size_t first, size_t piece) {
+    size_t pos = 0;
+    size_t n = first;
+
+    output_buffer_clear();
+    error_buffer_clear();
+    SCPI_RegSet(&scpi_context, SCPI_REG_ESE, 0);
+    while (pos < len) {
+        if (n > len - pos) {
+            n = len - pos;
+        }
+        SCPI_Input(&scpi_context, data + pos, (int) n);
+        pos += n;
+        n = piece;
+    }
+}
+
+static void testInputSplit(void) {
+    static const char * const inputs[][2] = {
+        {"*ESE 2;*ESE?\r\n*ESE 0;*ESE? 1\n", "2" SCPI_LINE_ENDING "0" SCPI_LINE_ENDING},
+        {"TEXT? \"a;*ESE 1\n\",'b\"\r\n;'\n*ESE?\n", "\"b\"\"\r\n;\"" SCPI_LINE_ENDING "0" SCPI_LINE_ENDING},
+        {"TEXT? \"x\",\"\xa0\";*ESE 1\n*ESE?;*ESE 0\n", "1" SCPI_LINE_ENDING},
+        {"*ESE 1,#15a\nbc,\n*ESE?\n", "1" SCPI_LINE_ENDING},
+        {"SAM #18\n*ESE 1;\n*ESE?\n", "0" SCPI_LINE_ENDING},
+        {"*ESE 1,(\n);*ESE?\n", "0" SCPI_LINE_ENDING},
+        {"STAT:QUES:ENAB 5;ENAB?;:STAT:OPER:ENAB 3; ENAB?;*ESE?;ENAB?;STAT:QUES:ENAB 0\n", "5;3;0;3" SCPI_LINE_ENDING},
+        {"STAT:QUES:ENAB 7;XYZ;ENAB?;*ESE?;:ENAB?\n", "7;0" SCPI_LINE_ENDING},
+        {"*ESE\r\r 3\r;*ESE?\r\n*ESE 0\r\n", "3" SCPI_LINE_ENDING},
+    };
+    char output[sizeof (output_buffer)];
+    int_fast16_t errors[sizeof (err_buffer) / sizeof (err_buffer[0])];
+    size_t errors_pos;
+    size_t i;
+    size_t k;
+    size_t len;
+
+    for (i = 0; i < sizeof (inputs) / sizeof (inputs[0]); i++) {
+        len = strlen(inputs[i][0]);
+        inputPieces(inputs[i][0], len, len, len);
+        memcpy(output, output_buffer, sizeof (output));
+        memcpy(errors, err_buffer, sizeof (errors));
+        errors_pos = err_buffer_pos;
+        CU_ASSERT_STRING_EQUAL(output, inputs[i][1]);
+        CU_ASSERT_EQUAL(scpi_context.buffer.position, 0);
+
+        for (k = 1; k < len; k++) {
+            inputPieces(inputs[i][0], len, k, len);
+            CU_ASSERT_STRING_EQUAL(output_buffer, output);
+            CU_ASSERT_EQUAL(err_buffer_pos, errors_pos);
+            CU_ASSERT_EQUAL(memcmp(err_buffer, errors, errors_pos * sizeof (errors[0])), 0);
+        }
+        inputPieces(inputs[i][0], len, 1, 1);
+        CU_ASSERT_STRING_EQUAL(output_buffer, output);
+        CU_ASSERT_EQUAL(scpi_context.buffer.position, 0);
+        CU_ASSERT_EQUAL(err_buffer_pos, errors_pos);
+        CU_ASSERT_EQUAL(memcmp(err_buffer, errors, errors_pos * sizeof (errors[0])), 0);
+    }
+
+    inputPieces("*ESE 1,", 7, 7, 7);
+    CU_ASSERT_FALSE(SCPI_Input(&scpi_context, NULL, 0));
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_SYNTAX);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    inputPieces("*ESE 1,#15ab", 12, 12, 12);
+    CU_ASSERT_FALSE(SCPI_Input(&scpi_context, NULL, 0));
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INVALID_BLOCK_DATA);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    inputPieces("*ESE 1;*ESE 2, ", 15, 15, 15);
+    CU_ASSERT_FALSE(SCPI_Input(&scpi_context, NULL, 0));
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_SYNTAX);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE?\n", 6));
+    CU_ASSERT_STRING_EQUAL("1" SCPI_LINE_ENDING, output_buffer);
+
+    {
+        char parse[] = "*ESE 2;*ESE 1,";
+        output_buffer_clear();
+        error_buffer_clear();
+        CU_ASSERT_FALSE(SCPI_Parse(&scpi_context, parse, 14));
+        CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_SYNTAX);
+        CU_ASSERT_EQUAL(err_buffer_pos, 1);
+        CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE?\n", 6));
+        CU_ASSERT_STRING_EQUAL("2" SCPI_LINE_ENDING, output_buffer);
+    }
+
+    {
+        char parse[] = "TEST:TREEA?\r\nTREEB?;*ESE?\n";
+        output_buffer_clear();
+        error_buffer_clear();
+        CU_ASSERT_FALSE(SCPI_Parse(&scpi_context, parse, 26));
+        CU_ASSERT_STRING_EQUAL("10" SCPI_LINE_ENDING "2" SCPI_LINE_ENDING, output_buffer);
+        CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_UNDEFINED_HEADER);
+        CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    }
+
+    {
+        char parse[] = "TEST:TREEA? 1,;TREEB?";
+        output_buffer_clear();
+        error_buffer_clear();
+        CU_ASSERT_FALSE(SCPI_Parse(&scpi_context, parse, 21));
+        CU_ASSERT_STRING_EQUAL("20" SCPI_LINE_ENDING, output_buffer);
+        CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    }
+
+    inputPieces("TEXT? \"a\",\"b;*ESE 1", 19, 19, 19);
+    CU_ASSERT_FALSE(SCPI_Input(&scpi_context, NULL, 0));
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INVALID_STRING_DATA);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE?\n", 6));
+    CU_ASSERT_STRING_EQUAL("1" SCPI_LINE_ENDING, output_buffer);
+
+    output_buffer_clear();
+    error_buffer_clear();
+}
+
+static void testInputUnits(void) {
+    char data[SCPI_INPUT_BUFFER_LENGTH * 2];
+    size_t i;
+
+    output_buffer_clear();
+    error_buffer_clear();
+    SCPI_RegSet(&scpi_context, SCPI_REG_ESE, 0);
+    CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE 1;*ESE?;", 13));
+    CU_ASSERT_STRING_EQUAL("1", output_buffer);
+    CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE?\n", 6));
+    CU_ASSERT_STRING_EQUAL("1;1" SCPI_LINE_ENDING, output_buffer);
+
+    memcpy(data, "STAT:QUES:ENAB 1", 16);
+    for (i = 16; i + 7 + 14 <= sizeof (data); i += 7) {
+        memcpy(data + i, ";ENAB 2", 7);
+    }
+    memcpy(data + i, ";ENAB?;ENAB 0\n", 14);
+    i += 14;
+    inputPieces(data, i, 5, 5);
+    CU_ASSERT_STRING_EQUAL("2" SCPI_LINE_ENDING, output_buffer);
+    CU_ASSERT_EQUAL(err_buffer_pos, 0);
+
+    output_buffer_clear();
+    error_buffer_clear();
+}
+
+static void testInputOverrun(void) {
+    char data[SCPI_INPUT_BUFFER_LENGTH + 40];
+    size_t i;
+
+#define TEST_OVERRUN(prefix, inner, suffix, output) {           \
+    memset(data, 'A', sizeof (data));                           \
+    memcpy(data, prefix, strlen(prefix));                       \
+    memcpy(data + 100, inner, strlen(inner));                   \
+    memcpy(data + sizeof (data) - strlen(suffix), suffix, strlen(suffix)); \
+    for (i = 1; i <= sizeof (data); i *= 7) {                   \
+        inputPieces(data, sizeof (data), i, i);                 \
+        CU_ASSERT_STRING_EQUAL(output, output_buffer);          \
+        CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INPUT_BUFFER_OVERRUN); \
+        CU_ASSERT_EQUAL(err_buffer_pos, 1);                     \
+    }                                                           \
+}
+
+    TEST_OVERRUN("TEXT? \"", "\n*ESE 1\n", "\"\n*ESE?\n", "0" SCPI_LINE_ENDING);
+    TEST_OVERRUN("TEXT? 'A\"", "\n*ESE 1;''\n", "'\n*ESE?\n", "0" SCPI_LINE_ENDING);
+    TEST_OVERRUN("SAM #3280", "\n*ESE 1\n", "\n*ESE?\n", "0" SCPI_LINE_ENDING);
+    TEST_OVERRUN("*ESE 1;*ESE?;*IDN? ", "", "\n*ESE?\n", "1" SCPI_LINE_ENDING "1" SCPI_LINE_ENDING);
+    inputPieces(data, sizeof (data) - 7, sizeof (data), 1);
+    CU_ASSERT_FALSE(SCPI_Input(&scpi_context, NULL, 0));
+    CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE?\n", 6));
+    CU_ASSERT_STRING_EQUAL("1" SCPI_LINE_ENDING "1" SCPI_LINE_ENDING, output_buffer);
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INPUT_BUFFER_OVERRUN);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    memcpy(data, "STAT:QUES:ENAB?;*IDN? ", 22);
+    memcpy(data + sizeof (data) - 7, "\nENAB?\n", 7);
+    inputPieces(data, sizeof (data), sizeof (data), 1);
+    CU_ASSERT_STRING_EQUAL("0" SCPI_LINE_ENDING, output_buffer);
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INPUT_BUFFER_OVERRUN);
+    CU_ASSERT_EQUAL(err_buffer[1], SCPI_ERROR_UNDEFINED_HEADER);
+    CU_ASSERT_EQUAL(err_buffer_pos, 2);
+
+    output_buffer_clear();
+    error_buffer_clear();
+}
+
+static void testInputClear(void) {
+    char overrun[SCPI_INPUT_BUFFER_LENGTH];
+
+    output_buffer_clear();
+    error_buffer_clear();
+    SCPI_RegSet(&scpi_context, SCPI_REG_ESE, 0);
+    SCPI_Input(&scpi_context, "*ESE?;TEXT? \"\n*ESE 1;", 21);
+    SCPI_InputClear(&scpi_context);
+    SCPI_Input(&scpi_context, "*ESE?\n", 6);
+    CU_ASSERT_STRING_EQUAL("0" SCPI_LINE_ENDING "0" SCPI_LINE_ENDING, output_buffer);
+    CU_ASSERT_EQUAL(err_buffer_pos, 0);
+
+    memset(overrun, 'A', sizeof (overrun));
+    output_buffer_clear();
+    SCPI_Input(&scpi_context, overrun, sizeof (overrun));
+    SCPI_InputClear(&scpi_context);
+    CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE?\n", 6));
+    CU_ASSERT_STRING_EQUAL("0" SCPI_LINE_ENDING, output_buffer);
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INPUT_BUFFER_OVERRUN);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+
+    SCPI_InputClear(NULL);
     output_buffer_clear();
     error_buffer_clear();
 }
@@ -799,9 +1064,7 @@ static void testIEEE4882(void) {
                                                                                         \
     SCPI_CoreCls(&scpi_context);                                                        \
     scpi_context.input_count = 0;                                                       \
-    scpi_context.param_list.lex_state.buffer = data;                                    \
-    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    paramData(data, strlen(data));                                                      \
     result = SCPI_ParamInt32(&scpi_context, &value, mandatory);                         \
                                                                                         \
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
@@ -861,9 +1124,7 @@ static void testSCPI_ParamInt32(void) {
                                                                                         \
     SCPI_CoreCls(&scpi_context);                                                        \
     scpi_context.input_count = 0;                                                       \
-    scpi_context.param_list.lex_state.buffer = data;                                    \
-    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    paramData(data, strlen(data));                                                      \
     result = SCPI_ParamUInt32(&scpi_context, &value, mandatory);                        \
                                                                                         \
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
@@ -917,9 +1178,7 @@ static void testSCPI_ParamUInt32(void) {
                                                                                         \
     SCPI_CoreCls(&scpi_context);                                                        \
     scpi_context.input_count = 0;                                                       \
-    scpi_context.param_list.lex_state.buffer = data;                                    \
-    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    paramData(data, strlen(data));                                                      \
     result = SCPI_ParamInt64(&scpi_context, &value, mandatory);                         \
                                                                                         \
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
@@ -977,9 +1236,7 @@ static void testSCPI_ParamInt64(void) {
                                                                                         \
     SCPI_CoreCls(&scpi_context);                                                        \
     scpi_context.input_count = 0;                                                       \
-    scpi_context.param_list.lex_state.buffer = data;                                    \
-    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    paramData(data, strlen(data));                                                      \
     result = SCPI_ParamUInt64(&scpi_context, &value, mandatory);                        \
                                                                                         \
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
@@ -1032,9 +1289,7 @@ static void testSCPI_ParamUInt64(void) {
                                                                                         \
     SCPI_CoreCls(&scpi_context);                                                        \
     scpi_context.input_count = 0;                                                       \
-    scpi_context.param_list.lex_state.buffer = data;                                    \
-    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    paramData(data, strlen(data));                                                      \
     result = SCPI_ParamFloat(&scpi_context, &value, mandatory);                         \
                                                                                         \
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
@@ -1077,9 +1332,7 @@ static void testSCPI_ParamFloat(void) {
                                                                                         \
     SCPI_CoreCls(&scpi_context);                                                        \
     scpi_context.input_count = 0;                                                       \
-    scpi_context.param_list.lex_state.buffer = data;                                    \
-    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    paramData(data, strlen(data));                                                      \
     result = SCPI_ParamDouble(&scpi_context, &value, mandatory);                        \
                                                                                         \
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
@@ -1132,9 +1385,7 @@ static void testSCPI_ParamDouble(void) {
                                                                                         \
     SCPI_CoreCls(&scpi_context);                                                        \
     scpi_context.input_count = 0;                                                       \
-    scpi_context.param_list.lex_state.buffer = data;                                    \
-    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    paramData(data, strlen(data));                                                      \
     result = SCPI_ParamCharacters(&scpi_context, &value, &value_len, mandatory);        \
     /*printf("%.*s\r\n",  (int)value_len, value);*/                                     \
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
@@ -1151,7 +1402,6 @@ static void testSCPI_ParamCharacters(void) {
     TEST_ParamCharacters("\"ABCD\"", TRUE, "ABCD", TRUE, 0); /* TokDoubleQuoteProgramData */
     TEST_ParamCharacters("\'ABCD\'", TRUE, "ABCD", TRUE, 0); /* TokSingleQuoteProgramData */
     TEST_ParamCharacters("#204ABCD", TRUE, "ABCD", TRUE, 0); /* TokArbitraryBlockProgramData */
-    TEST_ParamCharacters("#210ABCD", TRUE, "", FALSE, SCPI_ERROR_INVALID_STRING_DATA); /* invalid Block Data */
 }
 
 
@@ -1164,9 +1414,7 @@ static void testSCPI_ParamCharacters(void) {
                                                                                         \
     SCPI_CoreCls(&scpi_context);                                                        \
     scpi_context.input_count = 0;                                                       \
-    scpi_context.param_list.lex_state.buffer = data;                                    \
-    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    paramData(data, strlen(data));                                                      \
     result = SCPI_ParamCopyText(&scpi_context, value, sizeof(value), &value_len, mandatory);\
     /*printf("%.*s\r\n",  (int)value_len, value);*/                                     \
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
@@ -1194,18 +1442,14 @@ static void testSCPI_ParamCopyText(void) {
         scpi_error_t errCode;
         SCPI_CoreCls(&scpi_context);
         scpi_context.input_count = 0;
-        scpi_context.param_list.lex_state.buffer = "\"a\"\"b\"";
-        scpi_context.param_list.lex_state.len = 6;
-        scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;
+        paramData("\"a\"\"b\"", 6);
         CU_ASSERT_TRUE(SCPI_ParamCopyText(&scpi_context, value, sizeof(value), &value_len, TRUE));
         CU_ASSERT_EQUAL(value_len, 3);
         CU_ASSERT_EQUAL(memcmp(value, "a\"b", 3), 0);
 
         SCPI_CoreCls(&scpi_context);
         scpi_context.input_count = 0;
-        scpi_context.param_list.lex_state.buffer = "\"abcd\"";
-        scpi_context.param_list.lex_state.len = 6;
-        scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;
+        paramData("\"abcd\"", 6);
         CU_ASSERT_FALSE(SCPI_ParamCopyText(&scpi_context, value, sizeof(value), &value_len, TRUE));
         CU_ASSERT_EQUAL(value_len, 3);
         SCPI_ErrorPop(&scpi_context, &errCode);
@@ -1223,9 +1467,7 @@ static void testSCPI_ParamCopyText(void) {
                                                                                         \
     SCPI_CoreCls(&scpi_context);                                                        \
     scpi_context.input_count = 0;                                                       \
-    scpi_context.param_list.lex_state.buffer = data;                                    \
-    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    paramData(data, strlen(data));                                                      \
     result = SCPI_ParamArbitraryBlock(&scpi_context, &value, &value_len, mandatory);    \
     /*printf("%.*s\r\n",  (int)value_len, value);*/                                     \
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
@@ -1248,9 +1490,7 @@ static void testSCPI_ParamArbitraryBlock(void) {
                                                                                         \
     SCPI_CoreCls(&scpi_context);                                                        \
     scpi_context.input_count = 0;                                                       \
-    scpi_context.param_list.lex_state.buffer = data;                                    \
-    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    paramData(data, strlen(data));                                                      \
     result = SCPI_ParamBool(&scpi_context, &value, mandatory);                          \
                                                                                         \
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
@@ -1284,9 +1524,7 @@ static void testSCPI_ParamBool(void) {
                                                                                         \
     SCPI_CoreCls(&scpi_context);                                                        \
     scpi_context.input_count = 0;                                                       \
-    scpi_context.param_list.lex_state.buffer = data;                                    \
-    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    paramData(data, strlen(data));                                                      \
     result = SCPI_ParamChoice(&scpi_context, test_options, &value, mandatory);          \
                                                                                         \
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
@@ -1322,9 +1560,7 @@ static void testSCPI_ParamChoice(void) {
                                                                                         \
     SCPI_CoreCls(&scpi_context);                                                        \
     scpi_context.input_count = 0;                                                       \
-    scpi_context.param_list.lex_state.buffer = data;                                    \
-    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    paramData(data, strlen(data));                                                      \
     result = SCPI_Parameter(&scpi_context, &param, TRUE);                               \
     result2 = SCPI_ExprNumericListEntryInt(&scpi_context, &param, index, &val_range, &val_from, &val_to);\
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
@@ -1351,9 +1587,7 @@ static void testSCPI_ParamChoice(void) {
                                                                                         \
     SCPI_CoreCls(&scpi_context);                                                        \
     scpi_context.input_count = 0;                                                       \
-    scpi_context.param_list.lex_state.buffer = data;                                    \
-    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    paramData(data, strlen(data));                                                      \
     result = SCPI_Parameter(&scpi_context, &param, TRUE);                               \
     result2 = SCPI_ExprNumericListEntryDouble(&scpi_context, &param, index, &val_range, &val_from, &val_to);\
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
@@ -1406,6 +1640,8 @@ static void testNumericList(void) {
     TEST_NumericListDouble("(1:2,5:6)", -1, FALSE, 0, 0, SCPI_EXPR_ERROR, SCPI_ERROR_SYSTEM_ERROR);
     TEST_NumericListDouble("(1:1e38)", 0, FALSE, 0, 0, SCPI_EXPR_ERROR, SCPI_ERROR_DATA_OUT_OF_RANGE);
     TEST_NumericListDouble("(1:2,5:6)", 1, TRUE, 5, 6, SCPI_EXPR_OK, 0);
+    TEST_NumericListDouble("( -1.5e1 : 2 E 1 )", 0, TRUE, -15, 20, SCPI_EXPR_OK, 0);
+    TEST_NumericListDouble("(1V:2)", 0, FALSE, 0, 0, SCPI_EXPR_ERROR, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
     TEST_NumericListDouble("(1:2,5:6)", 2, FALSE, 0, 0, SCPI_EXPR_NO_MORE, 0);
 
     TEST_NumericListDouble("(12,5:6)", 0, FALSE, 12, 0, SCPI_EXPR_OK, 0);
@@ -1435,9 +1671,7 @@ static void testNumericList(void) {
                                                                                         \
     SCPI_CoreCls(&scpi_context);                                                        \
     scpi_context.input_count = 0;                                                       \
-    scpi_context.param_list.lex_state.buffer = data;                                    \
-    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    paramData(data, strlen(data));                                                      \
     result = SCPI_Parameter(&scpi_context, &param, TRUE);                               \
     result2 = SCPI_ExprChannelListEntry(&scpi_context, &param, index, &val_range, val_from, val_to, val_len, &val_dimensions);\
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
@@ -1465,6 +1699,8 @@ static void testChannelList(void) {
     TEST_ChannelList("(@1)", 1, 1, FALSE, 0, (0), (0), SCPI_EXPR_NO_MORE, 0);
     TEST_ChannelList("(@1)", -1, 1, FALSE, 0, (0), (0), SCPI_EXPR_ERROR, SCPI_ERROR_SYSTEM_ERROR);
 
+    TEST_ChannelList("(@1e13 V)", 0, 1, FALSE, 0, (0), (0), SCPI_EXPR_ERROR, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
+    TEST_ChannelList("(@ 1 ! 2 : 3 ! 4 )", 0, 2, TRUE, 2, (1, 2), (3, 4), SCPI_EXPR_OK, 0);
     TEST_ChannelList("(@1,2)", 0, 1, FALSE, 1, (1), (0), SCPI_EXPR_OK, 0);
     TEST_ChannelList("(@1,2)", 1, 1, FALSE, 1, (2), (0), SCPI_EXPR_OK, 0);
     TEST_ChannelList("(@1,2)", 2, 1, FALSE, 0, (0), (0), SCPI_EXPR_NO_MORE, 0);
@@ -1516,9 +1752,7 @@ static void testChannelList(void) {
                                                                                         \
     SCPI_CoreCls(&scpi_context);                                                        \
     scpi_context.input_count = 0;                                                       \
-    scpi_context.param_list.lex_state.buffer = data;                                    \
-    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    paramData(data, strlen(data));                                                      \
     result = SCPI_ParamNumber(&scpi_context, scpi_special_numbers_def, &value, mandatory);\
                                                                                         \
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
@@ -1539,9 +1773,7 @@ static void testParamIsValid(void) {
 
     SCPI_CoreCls(&scpi_context);
     scpi_context.input_count = 0;
-    scpi_context.param_list.lex_state.buffer = "";
-    scpi_context.param_list.lex_state.len = 0;
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;
+    paramData("", 0);
 
     CU_ASSERT_FALSE(SCPI_Parameter(&scpi_context, &param, FALSE));
     CU_ASSERT_TRUE(SCPI_ParamIsValid(&param));
@@ -1562,9 +1794,7 @@ static void testParamIsValid(void) {
     value.base = 16;                                                                    \
     SCPI_CoreCls(&scpi_context);                                                        \
     scpi_context.input_count = 0;                                                       \
-    scpi_context.param_list.lex_state.buffer = data;                                    \
-    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    paramData(data, strlen(data));                                                      \
     CU_ASSERT_FALSE(SCPI_ParamNumber(&scpi_context, choices, &value, TRUE));            \
     CU_ASSERT_TRUE(value.special);                                                      \
     CU_ASSERT_EQUAL(value.content.tag, SCPI_NUM_DEF);                                   \
@@ -1579,6 +1809,8 @@ static void testParamNumber(void) {
     TEST_ParamNumberUnchanged("MAX", NULL, SCPI_ERROR_SYSTEM_ERROR);
     TEST_ParamNumberUnchanged("MAXX", scpi_special_numbers_def, SCPI_ERROR_ILLEGAL_PARAMETER_VALUE);
     TEST_ParamNumberUnchanged("1 XYZ", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
+    TEST_ParamNumberUnchanged("1 EX", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
+    TEST_ParamNumberUnchanged("1e3 zz", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
     TEST_ParamNumberUnchanged("1 /", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
     TEST_ParamNumberUnchanged("1 V/", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
     TEST_ParamNumberUnchanged("1 V.", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
@@ -1596,6 +1828,7 @@ static void testParamNumber(void) {
     TEST_ParamNumber("1.2e-1", TRUE, FALSE, SCPI_NUM_NUMBER, 0.12, SCPI_UNIT_NONE, 10, TRUE, 0);
     TEST_ParamNumber("1.2e-1V", TRUE, FALSE, SCPI_NUM_NUMBER, 0.12, SCPI_UNIT_VOLT, 10, TRUE, 0);
     TEST_ParamNumber("1.2mV", TRUE, FALSE, SCPI_NUM_NUMBER, 0.0012, SCPI_UNIT_VOLT, 10, TRUE, 0);
+    TEST_ParamNumber("1 E 3 mV", TRUE, FALSE, SCPI_NUM_NUMBER, 1, SCPI_UNIT_VOLT, 10, TRUE, 0);
     TEST_ParamNumber("100 OHM", TRUE, FALSE, SCPI_NUM_NUMBER, 100, SCPI_UNIT_OHM, 10, TRUE, 0);
     TEST_ParamNumber("9.9e34 kV", TRUE, FALSE, SCPI_NUM_NUMBER, 9.9e37, SCPI_UNIT_VOLT, 10, TRUE, 0);
     TEST_ParamNumber("100\vOHM", TRUE, FALSE, SCPI_NUM_NUMBER, 100, SCPI_UNIT_OHM, 10, TRUE, 0);
@@ -1618,7 +1851,7 @@ static void testParamNumber(void) {
 #define TEST_Result(func, value, expected_result) \
 {\
     output_buffer_clear();\
-    scpi_context.output_count = 0;\
+    scpi_context.output_state = SCPI_OUTPUT_NONE;\
     size_t expected_len = strlen(expected_result);\
     size_t len = SCPI_Result##func(&scpi_context, (value));\
     CU_ASSERT_EQUAL(len, expected_len);\
@@ -1629,7 +1862,7 @@ static void testParamNumber(void) {
 #define TEST_ResultBase(func, value, base, expected_result) \
 {\
     output_buffer_clear();\
-    scpi_context.output_count = 0;\
+    scpi_context.output_state = SCPI_OUTPUT_NONE;\
     size_t expected_len = strlen(expected_result);\
     size_t len = SCPI_Result##func##Base(&scpi_context, (value), (base));\
     CU_ASSERT_EQUAL(len, expected_len);\
@@ -1802,12 +2035,12 @@ static void testResultMnemonic(void) {
     TEST_Result(Mnemonic, "abcd123", "abcd123");
 
     output_buffer_clear();
-    scpi_context.output_count = 0;
+    scpi_context.output_state = SCPI_OUTPUT_NONE;
     CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, scpi_special_numbers_def, SCPI_NUM_MIN), 3);
     CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, scpi_special_numbers_def, SCPI_NUM_INF), 4);
     CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, scpi_special_numbers_def, -12345), 0);
     CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, NULL, SCPI_NUM_MIN), 0);
-    CU_ASSERT_EQUAL(scpi_context.output_count, 2);
+    CU_ASSERT_EQUAL(scpi_context.output_state, SCPI_OUTPUT_UNIT);
     CU_ASSERT_EQUAL(output_buffer_pos, 7);
     CU_ASSERT_EQUAL(memcmp(output_buffer, "MIN,INF", 7), 0);
 
@@ -1819,7 +2052,7 @@ static void testResultMnemonic(void) {
             SCPI_CHOICE_LIST_END
         };
         output_buffer_clear();
-        scpi_context.output_count = 0;
+        scpi_context.output_state = SCPI_OUTPUT_NONE;
         CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, choices, 1), 4);
         CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, choices, 2), 3);
         CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, choices, 3), 5);
@@ -1846,7 +2079,7 @@ static void testResultArbitraryBlock(void) {
     TEST_Result(ArbitraryBlockString, "X1234567890\x80x", "#213X1234567890\x80x");
 
     output_buffer_clear();
-    scpi_context.output_count = 0;
+    scpi_context.output_state = SCPI_OUTPUT_NONE;
     SCPI_ResultArbitraryBlockHeader(&scpi_context, 0);
     SCPI_ResultInt32(&scpi_context, 1);
     SCPI_ResultArbitraryBlock(&scpi_context, "", 0);
@@ -1959,9 +2192,7 @@ static void testResultArray(void) {
                                                                                         \
     SCPI_CoreCls(&scpi_context);                                                        \
     scpi_context.input_count = 0;                                                       \
-    scpi_context.param_list.lex_state.buffer = data;                                    \
-    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    paramData(data, strlen(data));                                                      \
     result = func(&scpi_context, value, 10, &o_count, SCPI_FORMAT_ASCII, mandatory);    \
                                                                                         \
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
@@ -1987,9 +2218,7 @@ static void testResultArray(void) {
                                                                                         \
     SCPI_CoreCls(&scpi_context);                                                        \
     scpi_context.input_count = 0;                                                       \
-    scpi_context.param_list.lex_state.buffer = data;                                    \
-    scpi_context.param_list.lex_state.len = strlen(scpi_context.param_list.lex_state.buffer);\
-    scpi_context.param_list.lex_state.pos = scpi_context.param_list.lex_state.buffer;   \
+    paramData(data, strlen(data));                                                      \
     result = func(&scpi_context, value, 10, &o_count, SCPI_FORMAT_ASCII, mandatory);    \
                                                                                         \
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
@@ -2350,6 +2579,10 @@ int main() {
             || (NULL == CU_add_test(pSuite, "SCPI_CommandNumbers outside callback", testCommandOutsideCallback))
             || (NULL == CU_add_test(pSuite, "Error handling", testErrorHandling))
             || (NULL == CU_add_test(pSuite, "Device dependent error handling", testErrorHandlingDeviceDependent))
+            || (NULL == CU_add_test(pSuite, "Input split", testInputSplit))
+            || (NULL == CU_add_test(pSuite, "Input units", testInputUnits))
+            || (NULL == CU_add_test(pSuite, "Input overrun", testInputOverrun))
+            || (NULL == CU_add_test(pSuite, "Input clear", testInputClear))
             || (NULL == CU_add_test(pSuite, "IEEE 488.2 Mandatory commands", testIEEE4882))
             || (NULL == CU_add_test(pSuite, "Numeric list", testNumericList))
             || (NULL == CU_add_test(pSuite, "Channel list", testChannelList))

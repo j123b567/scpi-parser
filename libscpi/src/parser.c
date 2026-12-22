@@ -41,7 +41,7 @@
 #include "scpi/config.h"
 #include "scpi/parser.h"
 #include "parser_private.h"
-#include "lexer_private.h"
+#include "scanner_private.h"
 #include "scpi/error.h"
 #include "scpi/constants.h"
 #include "scpi/utils.h"
@@ -81,14 +81,17 @@ static int flushData(scpi_t * context) {
  * @return number of bytes written
  */
 static size_t writeDelimiter(scpi_t * context) {
+    scpi_output_state_t state = context->output_state;
+
     if (context->arbitrary_remaining > 0) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
         return 0;
     }
 
-    if (context->output_count > 0) {
+    context->output_state = SCPI_OUTPUT_UNIT;
+    if (state == SCPI_OUTPUT_UNIT) {
         return writeData(context, ",", 1);
-    } else if (!context->first_output) {
+    } else if (state == SCPI_OUTPUT_MESSAGE) {
         return writeData(context, ";", 1);
     } else {
         return 0;
@@ -101,7 +104,7 @@ static size_t writeDelimiter(scpi_t * context) {
  * @return number of characters written
  */
 static size_t writeNewLine(scpi_t * context) {
-    if (!context->first_output) {
+    if (context->output_state != SCPI_OUTPUT_NONE) {
         size_t len;
 #ifndef SCPI_LINE_ENDING
 #error no termination character defined
@@ -115,29 +118,17 @@ static size_t writeNewLine(scpi_t * context) {
 }
 
 /**
- * Conditionaly write ";"
- * @param context
- * @return number of characters written
- */
-static size_t writeSemicolon(scpi_t * context) {
-    if (context->output_count > 0) {
-        return writeData(context, ";", 1);
-    } else {
-        return 0;
-    }
-}
-
-/**
  * Process command
  * @param context
  */
 static scpi_bool_t processCommand(scpi_t * context) {
     const scpi_command_t * cmd = context->param_list.cmd;
-    lex_state_t * state = &context->param_list.lex_state;
     scpi_bool_t result = TRUE;
 
     context->cmd_error = FALSE;
-    context->output_count = 0;
+    if (context->output_state == SCPI_OUTPUT_UNIT) {
+        context->output_state = SCPI_OUTPUT_MESSAGE;
+    }
     context->input_count = 0;
     context->arbitrary_remaining = 0;
 
@@ -154,13 +145,10 @@ static scpi_bool_t processCommand(scpi_t * context) {
             SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
             result = FALSE;
         }
-        if (context->output_count > 0 || context->arbitrary_remaining > 0) {
-            context->first_output = FALSE;
-        }
     }
 
     /* set error if command callback did not read all parameters */
-    if (state->pos < (state->buffer + state->len) && !context->cmd_error) {
+    if ((context->input_count < context->param_list.elements) && !context->cmd_error) {
         SCPI_ErrorPush(context, SCPI_ERROR_PARAMETER_NOT_ALLOWED);
         result = FALSE;
     }
@@ -195,78 +183,112 @@ static match_result_t findCommandHeader(scpi_t * context, const char * header, i
 }
 
 /**
- * Parse one command line
+ * Execute one program message unit, or push its error if the scanner rejected it
  * @param context
- * @param data - complete command line
+ * @param prev - header of the previous unit, updated for the next unit
+ * @param data - the data the scanner positions are counted from
+ * @param scanner - the scanner after the end of the unit
+ * @param unit - the unit of the scanner
+ * @param result - set to FALSE if there was some error during evaluation
+ */
+static void parseUnit(scpi_t * context, scpi_token_t * prev, char * data, const scpi_scanner_t * scanner, const scpi_scan_unit_t * unit, scpi_bool_t * result) {
+    scpi_bool_t valid = unit->error == SCPI_ERROR_NO_ERROR;
+    scpi_param_list_t * list = &context->param_list;
+    scpi_token_t header;
+    match_result_t match;
+
+    header.type = (scpi_token_type_t) unit->header_type;
+    header.ptr = data + unit->header_start;
+    header.len = (int) unit->header_len;
+
+    if (!valid) {
+        SCPI_ErrorPush(context, unit->error);
+        *result = FALSE;
+    }
+
+    /* a unit rejected for its data is not executed, but its header sets the path */
+    if ((header.len > 0) && (valid
+            || (((header.type == SCPI_TOKEN_COMPOUND_PROGRAM_HEADER)
+            || (header.type == SCPI_TOKEN_COMPOUND_QUERY_PROGRAM_HEADER))
+            && isWhiteSpace(header.ptr[header.len])))) {
+
+        composeCompoundCommand(prev, &header);
+
+        if (valid) {
+            match = findCommandHeader(context, header.ptr, header.len);
+            if (match == MATCH_OK) {
+
+                list->data = data;
+                list->end = scanner->pos;
+                list->elements = unit->elements;
+                scpiScan_InitData(&list->scanner, NULL, unit->data_start);
+                list->cmd_raw.data = header.ptr;
+                list->cmd_raw.position = 0;
+                list->cmd_raw.length = header.len;
+
+                *result &= processCommand(context);
+                list->cmd = NULL;
+                list->elements = 0;
+            } else {
+                /* place undefined header with error */
+                /* calculate length of errorenous header and trim separators */
+                size_t r2 = data + scanner->pos - header.ptr;
+                while (r2 > 0 && (header.ptr[r2 - 1] == '\n'
+                        || header.ptr[r2 - 1] == ';' || isWhiteSpace(header.ptr[r2 - 1]))) r2--;
+                SCPI_ErrorPushEx(context, (match == MATCH_SUFFIX_OUT_OF_RANGE)
+                        ? SCPI_ERROR_HEADER_SUFFIX_OUTOFRANGE : SCPI_ERROR_UNDEFINED_HEADER, header.ptr, r2);
+                *result = FALSE;
+            }
+        }
+        if (header.ptr[0] != '*') {
+            *prev = header;
+        }
+    }
+}
+
+/**
+ * Finish the response to a program message
+ * @param context
+ */
+static void messageEnd(scpi_t * context) {
+    /* conditionally write new line */
+    writeNewLine(context);
+    context->output_state = SCPI_OUTPUT_NONE;
+}
+
+/**
+ * Parse and execute all program message units of complete input
+ * @param context
+ * @param data - complete input, ended by END
  * @param len - command line length
  * @return FALSE if there was some error during evaluation of commands
  */
 scpi_bool_t SCPI_Parse(scpi_t * context, char * data, int len) {
     scpi_bool_t result = TRUE;
-    scpi_parser_state_t * state;
-    int r;
-    match_result_t match;
     scpi_token_t cmd_prev = {SCPI_TOKEN_UNKNOWN, NULL, 0};
+    scpi_scanner_t scanner;
+    scpi_scan_unit_t unit;
+    scpi_scan_event_t ev;
 
     if (context == NULL || len < 0) {
         return FALSE;
     }
 
-    state = &context->parser_state;
-    context->output_count = 0;
-    context->first_output = TRUE;
+    context->output_state = SCPI_OUTPUT_NONE;
 
-    while (1) {
-        r = scpiParser_detectProgramMessageUnit(state, data, len);
-
-        if (state->programHeader.type == SCPI_TOKEN_INVALID) {
-            SCPI_ErrorPush(context, SCPI_ERROR_INVALID_CHARACTER);
-            result = FALSE;
-        } else if (state->programHeader.len > 0) {
-
-            composeCompoundCommand(&cmd_prev, &state->programHeader);
-
-            match = findCommandHeader(context, state->programHeader.ptr, state->programHeader.len);
-            if (match == MATCH_OK) {
-
-                context->param_list.lex_state.buffer = state->programData.ptr;
-                context->param_list.lex_state.pos = context->param_list.lex_state.buffer;
-                context->param_list.lex_state.len = state->programData.len;
-                context->param_list.cmd_raw.data = state->programHeader.ptr;
-                context->param_list.cmd_raw.position = 0;
-                context->param_list.cmd_raw.length = state->programHeader.len;
-
-                result &= processCommand(context);
-                context->param_list.cmd = NULL;
-                context->param_list.lex_state.len = 0;
-            } else {
-                /* place undefined header with error */
-                /* calculate length of errorenous header and trim separators */
-                char * header = state->programHeader.ptr;
-                size_t r2 = data + r - header;
-                while (r2 > 0 && (header[r2 - 1] == '\r' || header[r2 - 1] == '\n'
-                        || header[r2 - 1] == ';' || isWhiteSpace(header[r2 - 1]))) r2--;
-                SCPI_ErrorPushEx(context, (match == MATCH_SUFFIX_OUT_OF_RANGE)
-                        ? SCPI_ERROR_HEADER_SUFFIX_OUTOFRANGE : SCPI_ERROR_UNDEFINED_HEADER, header, r2);
-                result = FALSE;
-            }
-            if (state->programHeader.ptr[0] != '*') {
-                cmd_prev = state->programHeader;
+    scpiScan_Init(&scanner, &unit, 0);
+    do {
+        scpiScan_Run(&scanner, &unit, data, (size_t) len, TRUE, TRUE, &ev);
+        if (ev.type == SCPI_SCAN_UNIT) {
+            parseUnit(context, &cmd_prev, data, &scanner, &unit, &result);
+            if (ev.termination != SCPI_MESSAGE_TERMINATION_SEMICOLON) {
+                /* IEEE 488.2 7.6.1.5: a message starts with no header path */
+                cmd_prev.ptr = NULL;
+                cmd_prev.len = 0;
+                messageEnd(context);
             }
         }
-
-        if (r < len) {
-            data += r;
-            len -= r;
-        } else {
-            break;
-        }
-
-    }
-
-    /* conditionally write new line */
-    writeNewLine(context);
-    context->first_output = TRUE;
+    } while ((ev.type != SCPI_SCAN_UNIT) || (ev.termination != SCPI_MESSAGE_TERMINATION_END));
 
     return result;
 }
@@ -306,7 +328,6 @@ void SCPI_Init(scpi_t * context,
     context->buffer.data = input_buffer;
     context->buffer.length = input_buffer_length;
     context->buffer.position = 0;
-    context->first_output = TRUE;
     SCPI_ErrorInit(context, error_queue_data, error_queue_size);
 }
 
@@ -326,78 +347,192 @@ void SCPI_InitHeap(scpi_t * context,
 #endif
 
 /**
- * Interface to the application. Adds data to system buffer and try to search
- * command line termination. If the termination is found or if len=0, command
- * parser is called.
+ * Remove all scanned bytes after the header path from the input buffer
+ * @param context
+ * @param path - length of the header path to keep at the beginning
+ */
+static void inputRemove(scpi_t * context, size_t path) {
+    size_t end = context->scanner.pos;
+
+    if (context->input_action == SCPI_INPUT_STORE) {
+        memmove(context->buffer.data + path, context->buffer.data + end, context->buffer.position - end);
+        context->buffer.position -= end - path;
+    }
+    context->scanner.pos = path;
+    context->input_path = path;
+}
+
+/**
+ * Execute a complete program message unit after the header path at the
+ * beginning of the input buffer and remove it from the buffer. Keep the path
+ * of its header for the next unit of the message.
+ * @param context
+ * @param ev - the unit event of the scanner
+ * @return FALSE if the unit was discarded or there was some error during
+ * evaluation of commands
+ */
+static scpi_bool_t inputUnit(scpi_t * context, const scpi_scan_event_t * ev) {
+    scpi_bool_t last = ev->termination != SCPI_MESSAGE_TERMINATION_SEMICOLON;
+    scpi_bool_t result = FALSE;
+    scpi_token_t prev = {SCPI_TOKEN_UNKNOWN, NULL, 0};
+    size_t path = 0;
+
+    if (context->input_action == SCPI_INPUT_STORE) {
+        result = TRUE;
+        prev.ptr = context->buffer.data;
+        prev.len = (int) context->input_path;
+        parseUnit(context, &prev, context->buffer.data, &context->scanner, &context->scan_unit, &result);
+        if (!last) {
+            for (path = (size_t) prev.len; (path > 0) && (prev.ptr[path - 1] != ':'); path--) {
+            }
+            memmove(context->buffer.data, prev.ptr, path);
+        }
+    }
+    inputRemove(context, path);
+    if (last) {
+        messageEnd(context);
+        context->input_action = SCPI_INPUT_STORE;
+    }
+    return result;
+}
+
+/**
+ * Process an event of the input scanner
+ * @param context
+ * @param ev
+ * @return FALSE if there was some error during evaluation of commands
+ */
+static scpi_bool_t inputEvent(scpi_t * context, const scpi_scan_event_t * ev) {
+    if (ev->type == SCPI_SCAN_UNIT) {
+        if ((ev->termination != SCPI_MESSAGE_TERMINATION_SEMICOLON)
+                || (context->input_action == SCPI_INPUT_STORE)) {
+            return inputUnit(context, ev);
+        }
+    }
+    return TRUE;
+}
+
+/**
+ * Scan all bytes of the input buffer not scanned yet
+ * @param context
+ * @return FALSE if there was some error during evaluation of commands
+ */
+static scpi_bool_t inputScan(scpi_t * context) {
+    scpi_bool_t result = TRUE;
+    scpi_scan_event_t ev;
+
+    while (context->scanner.pos < context->buffer.position) {
+        scpiScan_Run(&context->scanner, &context->scan_unit, context->buffer.data, context->buffer.position, FALSE, TRUE, &ev);
+        result &= inputEvent(context, &ev);
+    }
+    return result;
+}
+
+/**
+ * Scan input that does not fit into the buffer, without storing it,
+ * until the end of the message
+ * @param context
+ * @param data
+ * @param len length of data
+ * @return number of bytes scanned
+ */
+static size_t inputDiscard(scpi_t * context, const char * data, size_t len) {
+    scpi_scan_event_t ev;
+    size_t pos;
+
+    /* positions in the discarded input are not used */
+    context->scanner.pos = 0;
+    for (;;) {
+        scpiScan_Run(&context->scanner, &context->scan_unit, data, len, FALSE, FALSE, &ev);
+        pos = context->scanner.pos;
+        if (ev.type == SCPI_SCAN_NONE) {
+            return pos;
+        }
+        inputEvent(context, &ev);
+        if (context->input_action == SCPI_INPUT_STORE) {
+            return pos;
+        }
+    }
+}
+
+/**
+ * Interface to the application. Adds data to the input buffer and executes
+ * each complete program message unit. With len=0 (END), the rest of the input
+ * buffer is executed as the end of the program message.
+ *
+ * The input buffer must hold the header path and one unit. The rest of a
+ * longer unit and of its message is discarded with -363 Input buffer overrun.
  *
  * @param context
  * @param data - data to process
  * @param len - length of data
- * @return
+ * @return FALSE if some data were discarded or there was some error during
+ * evaluation of commands
  */
 scpi_bool_t SCPI_Input(scpi_t * context, const char * data, int len) {
     scpi_bool_t result = TRUE;
-    size_t totcmdlen = 0;
-    int cmdlen = 0;
+    scpi_scan_event_t ev;
+    size_t i = 0;
 
     if (context == NULL || len < 0) {
         return FALSE;
     }
 
     if (len == 0) {
-        context->input_overrun = FALSE;
-        context->buffer.data[context->buffer.position] = 0;
-        result = SCPI_Parse(context, context->buffer.data, context->buffer.position);
-        context->buffer.position = 0;
-    } else {
-        int buffer_free;
-        const char * nl;
-
-        buffer_free = context->buffer.length - context->buffer.position;
-        while (context->input_overrun || len > (buffer_free - 1)) {
-            if (!context->input_overrun) {
-                /* Input buffer overrun - invalidate buffer */
-                context->buffer.position = 0;
-                context->buffer.data[context->buffer.position] = 0;
-                SCPI_ErrorPush(context, SCPI_ERROR_INPUT_BUFFER_OVERRUN);
-                context->input_overrun = TRUE;
-                buffer_free = context->buffer.length;
-                result = FALSE;
-            }
-            nl = (const char *) memchr(data, '\n', len);
-            if (nl == NULL) {
-                return FALSE;
-            }
-            context->input_overrun = FALSE;
-            len -= nl + 1 - data;
-            data = nl + 1;
-            if (len == 0) {
-                return FALSE;
-            }
-        }
-        memcpy(&context->buffer.data[context->buffer.position], data, len);
-        context->buffer.position += len;
-        context->buffer.data[context->buffer.position] = 0;
-
-
-        while (1) {
-            cmdlen = scpiParser_detectProgramMessageUnit(&context->parser_state, context->buffer.data + totcmdlen, context->buffer.position - totcmdlen);
-            totcmdlen += cmdlen;
-
-            if (context->parser_state.termination == SCPI_MESSAGE_TERMINATION_NL) {
-                result &= SCPI_Parse(context, context->buffer.data, totcmdlen);
-                memmove(context->buffer.data, context->buffer.data + totcmdlen, context->buffer.position - totcmdlen);
-                context->buffer.position -= totcmdlen;
-                totcmdlen = 0;
-            } else {
-                if (context->parser_state.programHeader.type == SCPI_TOKEN_UNKNOWN
-                        && context->parser_state.termination == SCPI_MESSAGE_TERMINATION_NONE) break;
-                if (totcmdlen >= context->buffer.position) break;
-            }
-        }
+        do {
+            scpi_bool_t store = context->input_action == SCPI_INPUT_STORE;
+            scpiScan_Run(&context->scanner, &context->scan_unit, context->buffer.data,
+                    store ? context->buffer.position : context->scanner.pos, TRUE, store, &ev);
+            result &= inputEvent(context, &ev);
+        } while ((ev.type != SCPI_SCAN_UNIT) || (ev.termination != SCPI_MESSAGE_TERMINATION_END));
     }
 
+    while (i < (size_t) len) {
+        size_t n;
+        if (context->input_action == SCPI_INPUT_DISCARD) {
+            i += inputDiscard(context, data + i, (size_t) len - i);
+            result = FALSE;
+            continue;
+        }
+        if (context->buffer.position + 1 >= context->buffer.length) {
+            /* Input buffer overrun - discard the rest of the message */
+            SCPI_ErrorPush(context, SCPI_ERROR_INPUT_BUFFER_OVERRUN);
+            context->input_action = SCPI_INPUT_DISCARD;
+            context->buffer.position = 0;
+            context->scanner.pos = 0;
+            context->input_path = 0;
+            continue;
+        }
+        n = context->buffer.length - 1 - context->buffer.position;
+        if (n > (size_t) len - i) {
+            n = (size_t) len - i;
+        }
+        memcpy(context->buffer.data + context->buffer.position, data + i, n);
+        context->buffer.position += n;
+        i += n;
+        result &= inputScan(context);
+    }
+
+    context->buffer.data[context->buffer.position] = 0;
     return result;
+}
+
+/**
+ * Discard all received input not executed yet, e.g. when a client
+ * disconnects in the middle of a message. A response to units already
+ * executed is ended. Error queue is kept.
+ * @param context
+ */
+void SCPI_InputClear(scpi_t * context) {
+    if (context == NULL) {
+        return;
+    }
+    context->buffer.position = 0;
+    context->buffer.data[0] = 0;
+    context->input_action = SCPI_INPUT_STORE;
+    context->input_path = 0;
+    scpiScan_Init(&context->scanner, &context->scan_unit, 0);
+    messageEnd(context);
 }
 
 /* writing results */
@@ -412,7 +547,6 @@ size_t SCPI_ResultCharacters(scpi_t * context, const char * data, size_t len) {
     size_t result = 0;
     result += writeDelimiter(context);
     result += writeData(context, data, len);
-    context->output_count++;
     return result;
 }
 
@@ -446,7 +580,6 @@ size_t SCPI_ResultChoice(scpi_t * context, const scpi_choice_def_t * options, in
             result += writeData(context, &c, 1);
         }
     }
-    context->output_count++;
     return result;
 }
 
@@ -462,32 +595,6 @@ static const char * getBasePrefix(int8_t base) {
         case 16: return "#H";
         default: return NULL;
     }
-}
-
-/**
- * Write signed/unsigned 32 bit integer value in specific base to the result
- * @param context
- * @param val
- * @param base
- * @param sign
- * @return
- */
-static size_t resultUInt32BaseSign(scpi_t * context, uint32_t val, int8_t base, scpi_bool_t sign) {
-    char buffer[32 + 1];
-    const char * basePrefix;
-    size_t result = 0;
-    size_t len;
-
-    len = UInt32ToStrBaseSign(val, buffer, sizeof (buffer), base, sign);
-    basePrefix = getBasePrefix(base);
-
-    result += writeDelimiter(context);
-    if (basePrefix != NULL) {
-        result += writeData(context, basePrefix, 2);
-    }
-    result += writeData(context, buffer, len);
-    context->output_count++;
-    return result;
 }
 
 /**
@@ -512,7 +619,6 @@ static size_t resultUInt64BaseSign(scpi_t * context, uint64_t val, int8_t base, 
         result += writeData(context, basePrefix, 2);
     }
     result += writeData(context, buffer, len);
-    context->output_count++;
     return result;
 }
 
@@ -523,7 +629,7 @@ static size_t resultUInt64BaseSign(scpi_t * context, uint64_t val, int8_t base, 
  * @return
  */
 size_t SCPI_ResultInt32(scpi_t * context, int32_t val) {
-    return resultUInt32BaseSign(context, val, 10, TRUE);
+    return resultUInt64BaseSign(context, (uint64_t) (int64_t) val, 10, TRUE);
 }
 
 /**
@@ -534,7 +640,7 @@ size_t SCPI_ResultInt32(scpi_t * context, int32_t val) {
  * @return
  */
 size_t SCPI_ResultUInt32Base(scpi_t * context, uint32_t val, int8_t base) {
-    return resultUInt32BaseSign(context, val, base, FALSE);
+    return resultUInt64BaseSign(context, val, base, FALSE);
 }
 
 /**
@@ -565,12 +671,8 @@ size_t SCPI_ResultUInt64Base(scpi_t * context, uint64_t val, int8_t base) {
  */
 size_t SCPI_ResultFloat(scpi_t * context, float val) {
     char buffer[32];
-    size_t result = 0;
     size_t len = SCPI_FloatToStr(val, buffer, sizeof (buffer));
-    result += writeDelimiter(context);
-    result += writeData(context, buffer, len);
-    context->output_count++;
-    return result;
+    return SCPI_ResultCharacters(context, buffer, len);
 }
 
 /**
@@ -581,12 +683,8 @@ size_t SCPI_ResultFloat(scpi_t * context, float val) {
  */
 size_t SCPI_ResultDouble(scpi_t * context, double val) {
     char buffer[32];
-    size_t result = 0;
     size_t len = SCPI_DoubleToStr(val, buffer, sizeof (buffer));
-    result += writeDelimiter(context);
-    result += writeData(context, buffer, len);
-    context->output_count++;
-    return result;
+    return SCPI_ResultCharacters(context, buffer, len);
 }
 
 /**
@@ -609,7 +707,6 @@ size_t SCPI_ResultText(scpi_t * context, const char * data) {
     }
     result += writeData(context, data, len);
     result += writeData(context, "\"", 1);
-    context->output_count++;
     return result;
 }
 
@@ -652,7 +749,7 @@ size_t SCPI_ResultError(scpi_t * context, scpi_error_t * error) {
 
     for (i = 0; (i < SCPIDEFINE_DESCRIPTION_MAX_PARTS) && data[i] && outputlimit; i++) {
         if (i == 1) {
-            result += writeSemicolon(context);
+            result += writeData(context, ";", 1);
             outputlimit -= 1;
         }
         if (len[i] > outputlimit) {
@@ -710,9 +807,6 @@ size_t SCPI_ResultArbitraryBlockHeader(scpi_t * context, size_t len) {
     result  = writeDelimiter(context);
     result += writeData(context, block_header, header_len + 2);
     context->arbitrary_remaining = len;
-    if (len == 0) {
-        context->output_count++;
-    }
     return result;
 }
 
@@ -731,10 +825,6 @@ size_t SCPI_ResultArbitraryBlockData(scpi_t * context, const void * data, size_t
     }
 
     context->arbitrary_remaining -= len;
-
-    if (len > 0 && context->arbitrary_remaining == 0) {
-        context->output_count++;
-    }
 
     return writeData(context, (const char *) data, len);
 }
@@ -760,7 +850,7 @@ size_t SCPI_ResultArbitraryBlock(scpi_t * context, const void * data, size_t len
  * @return
  */
 size_t SCPI_ResultBool(scpi_t * context, scpi_bool_t val) {
-    return resultUInt32BaseSign(context, val ? 1 : 0, 10, FALSE);
+    return resultUInt64BaseSign(context, val ? 1 : 0, 10, FALSE);
 }
 
 /* parsing parameters */
@@ -784,7 +874,8 @@ static void invalidateToken(scpi_token_t * token, char * ptr) {
  * @return
  */
 scpi_bool_t SCPI_Parameter(scpi_t * context, scpi_parameter_t * parameter, scpi_bool_t mandatory) {
-    lex_state_t * state;
+    scpi_param_list_t * list;
+    scpi_scan_event_t ev;
 
     if (!parameter) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
@@ -793,9 +884,9 @@ scpi_bool_t SCPI_Parameter(scpi_t * context, scpi_parameter_t * parameter, scpi_
 
     invalidateToken(parameter, NULL);
 
-    state = &context->param_list.lex_state;
+    list = &context->param_list;
 
-    if (state->pos >= (state->buffer + state->len)) {
+    if (context->input_count >= list->elements) {
         if (mandatory) {
             SCPI_ErrorPush(context, SCPI_ERROR_MISSING_PARAMETER);
         } else {
@@ -804,18 +895,18 @@ scpi_bool_t SCPI_Parameter(scpi_t * context, scpi_parameter_t * parameter, scpi_
         }
         return FALSE;
     }
-    if (context->input_count != 0) {
-        scpiLex_Comma(state, parameter);
-        if (parameter->type != SCPI_TOKEN_COMMA) {
-            invalidateToken(parameter, NULL);
-            SCPI_ErrorPush(context, SCPI_ERROR_INVALID_SEPARATOR);
-            return FALSE;
-        }
-    }
-
     context->input_count++;
 
-    scpiParser_parseProgramData(&context->param_list.lex_state, parameter);
+    do {
+        scpiScan_Run(&list->scanner, NULL, list->data, list->end, TRUE, FALSE, &ev);
+    } while ((ev.type != SCPI_SCAN_ELEMENT) && (ev.type != SCPI_SCAN_UNIT));
+    if (ev.type != SCPI_SCAN_ELEMENT) {
+        SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
+        return FALSE;
+    }
+    parameter->type = (scpi_token_type_t) list->scanner.element_type;
+    parameter->ptr = list->data + list->scanner.element_start;
+    parameter->len = (int) (list->scanner.element_end - list->scanner.element_start);
 
     switch (parameter->type) {
         case SCPI_TOKEN_HEXNUM:
@@ -857,34 +948,15 @@ scpi_bool_t SCPI_ParamIsNumber(scpi_parameter_t * parameter, scpi_bool_t suffixA
 }
 
 /* IEEE 488.2 7.7.2.4.1 */
-static scpi_bool_t ParamDecimalWithinLimits(scpi_t * context, scpi_parameter_t * parameter) {
-    const char * str = parameter->ptr;
-    size_t len = parameter->len;
-    size_t i = 0;
-    size_t mantissa_len = 0;
-    long exponent = 0;
-
-    while (i < len && (isWhiteSpace(str[i]) || str[i] == '+' || str[i] == '-')) {
-        i++;
+static scpi_bool_t ParamToDecimal(scpi_t * context, scpi_parameter_t * parameter, scpi_decimal_t * decimal) {
+    if (strToDecimal(parameter->ptr, parameter->len, decimal) == 0) {
+        return FALSE;
     }
-    while (i < len && str[i] == '0') {
-        i++;
-    }
-    for (; i < len && (str[i] == '.' || (str[i] >= '0' && str[i] <= '9')); i++) {
-        mantissa_len++;
-    }
-    while (i < len && (isWhiteSpace(str[i]) || str[i] == 'e' || str[i] == 'E' || str[i] == '+' || str[i] == '-')) {
-        i++;
-    }
-    for (; i < len && str[i] >= '0' && str[i] <= '9' && exponent <= 32000; i++) {
-        exponent = exponent * 10 + (str[i] - '0');
-    }
-
-    if (mantissa_len > 255) {
+    if (decimal->mantissa_len > 255) {
         SCPI_ErrorPush(context, SCPI_ERROR_TOO_MANY_DIGITS);
         return FALSE;
     }
-    if (exponent > 32000) {
+    if (decimal->exponent_value > 32000) {
         SCPI_ErrorPush(context, SCPI_ERROR_EXPONENT_TOO_LONG);
         return FALSE;
     }
@@ -910,22 +982,41 @@ static scpi_bool_t ParamNondecimalToUInt64(scpi_t * context, scpi_parameter_t * 
 }
 
 static scpi_bool_t ParamDecimalToUInt64(scpi_t * context, scpi_parameter_t * parameter, uint64_t * value, uint64_t max_positive, uint64_t max_negative) {
+    scpi_decimal_t decimal;
     uint64_t magnitude;
-    scpi_bool_t negative;
-    scpi_bool_t overflow;
 
-    if (!ParamDecimalWithinLimits(context, parameter)) {
+    if (!ParamToDecimal(context, parameter, &decimal)) {
         return FALSE;
     }
-    if (strDecimalToUInt64(parameter->ptr, parameter->len, &magnitude, &negative, &overflow) == 0) {
-        return FALSE;
-    }
-    if (overflow || magnitude > (negative ? max_negative : max_positive)) {
+    if (!decimalToUInt64(&decimal, &magnitude) || magnitude > (decimal.negative ? max_negative : max_positive)) {
         SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
         return FALSE;
     }
-    *value = negative ? 0 - magnitude : magnitude;
+    *value = decimal.negative ? 0 - magnitude : magnitude;
     return TRUE;
+}
+
+/**
+ * Convert parameter to integer
+ * @param context
+ * @param parameter
+ * @param value result, two's complement if negative
+ * @param max maximum of the unsigned type
+ * @param sign
+ * @return TRUE if succesful
+ */
+static scpi_bool_t ParamToInteger(scpi_t * context, scpi_parameter_t * parameter, uint64_t * value, uint64_t max, scpi_bool_t sign) {
+    switch (parameter->type) {
+        case SCPI_TOKEN_HEXNUM:
+        case SCPI_TOKEN_OCTNUM:
+        case SCPI_TOKEN_BINNUM:
+            return ParamNondecimalToUInt64(context, parameter, value, max);
+        case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
+        case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
+            return ParamDecimalToUInt64(context, parameter, value, sign ? max >> 1 : max, sign ? (max >> 1) + 1 : 0);
+        default:
+            return FALSE;
+    }
 }
 
 /**
@@ -943,26 +1034,11 @@ static scpi_bool_t ParamSignToUInt32(scpi_t * context, scpi_parameter_t * parame
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
         return FALSE;
     }
-
-    switch (parameter->type) {
-        case SCPI_TOKEN_HEXNUM:
-        case SCPI_TOKEN_OCTNUM:
-        case SCPI_TOKEN_BINNUM:
-            if (ParamNondecimalToUInt64(context, parameter, &value64, 0xFFFFFFFFUL)) {
-                *value = (uint32_t) value64;
-                return TRUE;
-            }
-            return FALSE;
-        case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
-        case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
-            if (ParamDecimalToUInt64(context, parameter, &value64, sign ? 0x7FFFFFFFUL : 0xFFFFFFFFUL, sign ? 0x80000000UL : 0)) {
-                *value = (uint32_t) value64;
-                return TRUE;
-            }
-            return FALSE;
-        default:
-            return FALSE;
+    if (!ParamToInteger(context, parameter, &value64, 0xFFFFFFFFUL, sign)) {
+        return FALSE;
     }
+    *value = (uint32_t) value64;
+    return TRUE;
 }
 
 /**
@@ -974,23 +1050,11 @@ static scpi_bool_t ParamSignToUInt32(scpi_t * context, scpi_parameter_t * parame
  * @return TRUE if succesful
  */
 static scpi_bool_t ParamSignToUInt64(scpi_t * context, scpi_parameter_t * parameter, uint64_t * value, scpi_bool_t sign) {
-
     if (!value) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
         return FALSE;
     }
-
-    switch (parameter->type) {
-        case SCPI_TOKEN_HEXNUM:
-        case SCPI_TOKEN_OCTNUM:
-        case SCPI_TOKEN_BINNUM:
-            return ParamNondecimalToUInt64(context, parameter, value, (uint64_t) -1);
-        case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
-        case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
-            return ParamDecimalToUInt64(context, parameter, value, sign ? (uint64_t) -1 >> 1 : (uint64_t) -1, sign ? ((uint64_t) -1 >> 1) + 1 : 0);
-        default:
-            return FALSE;
-    }
+    return ParamToInteger(context, parameter, value, (uint64_t) -1, sign);
 }
 
 /**
@@ -1048,6 +1112,7 @@ scpi_bool_t SCPI_ParamToFloat(scpi_t * context, scpi_parameter_t * parameter, fl
     scpi_bool_t result;
     uint32_t valint;
     float val;
+    scpi_decimal_t decimal;
 
     if (!value) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
@@ -1065,8 +1130,10 @@ scpi_bool_t SCPI_ParamToFloat(scpi_t * context, scpi_parameter_t * parameter, fl
             break;
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
-            result = ParamDecimalWithinLimits(context, parameter)
-                    && strToFloat(parameter->ptr, parameter->len, &val) > 0;
+            result = ParamToDecimal(context, parameter, &decimal);
+            if (result) {
+                val = doubleToFloat(decimalToDouble(&decimal));
+            }
             /* SCPI-99 7.2 */
             if (result && (val > (float) SCPI_STD_INFINITY || val < -(float) SCPI_STD_INFINITY)) {
                 SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
@@ -1093,6 +1160,7 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
     scpi_bool_t result;
     uint64_t valint;
     double val;
+    scpi_decimal_t decimal;
 
     if (!value) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
@@ -1110,8 +1178,10 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
             break;
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
-            result = ParamDecimalWithinLimits(context, parameter)
-                    && strToDouble(parameter->ptr, parameter->len, &val) > 0;
+            result = ParamToDecimal(context, parameter, &decimal);
+            if (result) {
+                val = decimalToDouble(&decimal);
+            }
             /* SCPI-99 7.2 */
             if (result && (val > SCPI_STD_INFINITY || val < -SCPI_STD_INFINITY)) {
                 SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
@@ -1128,6 +1198,29 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
 }
 
 /**
+ * Read numeric parameter without suffix
+ * @param context
+ * @param value - checked not to be NULL before the parameter is read
+ * @param param
+ * @param mandatory
+ * @return
+ */
+static scpi_bool_t ParamNumeric(scpi_t * context, const void * value, scpi_parameter_t * param, scpi_bool_t mandatory) {
+    if (!value) {
+        SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
+        return FALSE;
+    }
+    if (!SCPI_Parameter(context, param, mandatory)) {
+        return FALSE;
+    }
+    if (!SCPI_ParamIsNumber(param, FALSE)) {
+        SCPI_ErrorPush(context, SCPI_ParamIsNumber(param, TRUE) ? SCPI_ERROR_SUFFIX_NOT_ALLOWED : SCPI_ERROR_DATA_TYPE_ERROR);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/**
  * Read floating point float (32 bit) parameter
  * @param context
  * @param value
@@ -1135,27 +1228,10 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
  * @return
  */
 scpi_bool_t SCPI_ParamFloat(scpi_t * context, float * value, scpi_bool_t mandatory) {
-    scpi_bool_t result;
     scpi_parameter_t param;
 
-    if (!value) {
-        SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
-        return FALSE;
-    }
-
-    result = SCPI_Parameter(context, &param, mandatory);
-    if (result) {
-        if (SCPI_ParamIsNumber(&param, FALSE)) {
-            result = SCPI_ParamToFloat(context, &param, value);
-        } else if (SCPI_ParamIsNumber(&param, TRUE)) {
-            SCPI_ErrorPush(context, SCPI_ERROR_SUFFIX_NOT_ALLOWED);
-            result = FALSE;
-        } else {
-            SCPI_ErrorPush(context, SCPI_ERROR_DATA_TYPE_ERROR);
-            result = FALSE;
-        }
-    }
-    return result;
+    return ParamNumeric(context, value, &param, mandatory)
+            && SCPI_ParamToFloat(context, &param, value);
 }
 
 /**
@@ -1166,27 +1242,10 @@ scpi_bool_t SCPI_ParamFloat(scpi_t * context, float * value, scpi_bool_t mandato
  * @return
  */
 scpi_bool_t SCPI_ParamDouble(scpi_t * context, double * value, scpi_bool_t mandatory) {
-    scpi_bool_t result;
     scpi_parameter_t param;
 
-    if (!value) {
-        SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
-        return FALSE;
-    }
-
-    result = SCPI_Parameter(context, &param, mandatory);
-    if (result) {
-        if (SCPI_ParamIsNumber(&param, FALSE)) {
-            result = SCPI_ParamToDouble(context, &param, value);
-        } else if (SCPI_ParamIsNumber(&param, TRUE)) {
-            SCPI_ErrorPush(context, SCPI_ERROR_SUFFIX_NOT_ALLOWED);
-            result = FALSE;
-        } else {
-            SCPI_ErrorPush(context, SCPI_ERROR_DATA_TYPE_ERROR);
-            result = FALSE;
-        }
-    }
-    return result;
+    return ParamNumeric(context, value, &param, mandatory)
+            && SCPI_ParamToDouble(context, &param, value);
 }
 
 /**
@@ -1198,27 +1257,10 @@ scpi_bool_t SCPI_ParamDouble(scpi_t * context, double * value, scpi_bool_t manda
  * @return
  */
 static scpi_bool_t ParamSignUInt32(scpi_t * context, uint32_t * value, scpi_bool_t mandatory, scpi_bool_t sign) {
-    scpi_bool_t result;
     scpi_parameter_t param;
 
-    if (!value) {
-        SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
-        return FALSE;
-    }
-
-    result = SCPI_Parameter(context, &param, mandatory);
-    if (result) {
-        if (SCPI_ParamIsNumber(&param, FALSE)) {
-            result = ParamSignToUInt32(context, &param, value, sign);
-        } else if (SCPI_ParamIsNumber(&param, TRUE)) {
-            SCPI_ErrorPush(context, SCPI_ERROR_SUFFIX_NOT_ALLOWED);
-            result = FALSE;
-        } else {
-            SCPI_ErrorPush(context, SCPI_ERROR_DATA_TYPE_ERROR);
-            result = FALSE;
-        }
-    }
-    return result;
+    return ParamNumeric(context, value, &param, mandatory)
+            && ParamSignToUInt32(context, &param, value, sign);
 }
 
 /**
@@ -1230,27 +1272,10 @@ static scpi_bool_t ParamSignUInt32(scpi_t * context, uint32_t * value, scpi_bool
  * @return
  */
 static scpi_bool_t ParamSignUInt64(scpi_t * context, uint64_t * value, scpi_bool_t mandatory, scpi_bool_t sign) {
-    scpi_bool_t result;
     scpi_parameter_t param;
 
-    if (!value) {
-        SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
-        return FALSE;
-    }
-
-    result = SCPI_Parameter(context, &param, mandatory);
-    if (result) {
-        if (SCPI_ParamIsNumber(&param, FALSE)) {
-            result = ParamSignToUInt64(context, &param, value, sign);
-        } else if (SCPI_ParamIsNumber(&param, TRUE)) {
-            SCPI_ErrorPush(context, SCPI_ERROR_SUFFIX_NOT_ALLOWED);
-            result = FALSE;
-        } else {
-            SCPI_ErrorPush(context, SCPI_ERROR_DATA_TYPE_ERROR);
-            result = FALSE;
-        }
-    }
-    return result;
+    return ParamNumeric(context, value, &param, mandatory)
+            && ParamSignToUInt64(context, &param, value, sign);
 }
 
 /**
@@ -1300,7 +1325,7 @@ scpi_bool_t SCPI_ParamUInt64(scpi_t * context, uint64_t * value, scpi_bool_t man
 /**
  * Read character parameter
  * @param context
- * @param value
+ * @param value - pointer into the input buffer, valid only in the command callback
  * @param len
  * @param mandatory
  * @return
@@ -1337,7 +1362,7 @@ scpi_bool_t SCPI_ParamCharacters(scpi_t * context, const char ** value, size_t *
 /**
  * Get arbitrary block program data and returns pointer to data
  * @param context
- * @param value result pointer to data
+ * @param value result pointer to data, valid only in the command callback
  * @param len result length of data
  * @param mandatory
  * @return
@@ -1500,8 +1525,7 @@ scpi_bool_t SCPI_ParamBool(scpi_t * context, scpi_bool_t * value, scpi_bool_t ma
     scpi_parameter_t param;
     int32_t intval;
     uint64_t magnitude;
-    scpi_bool_t negative;
-    scpi_bool_t overflow;
+    scpi_decimal_t decimal;
 
     if (!value) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
@@ -1512,11 +1536,10 @@ scpi_bool_t SCPI_ParamBool(scpi_t * context, scpi_bool_t * value, scpi_bool_t ma
 
     if (result) {
         if (param.type == SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA) {
-            if (!ParamDecimalWithinLimits(context, &param)) {
+            if (!ParamToDecimal(context, &param, &decimal)) {
                 return FALSE;
             }
-            strDecimalToUInt64(param.ptr, param.len, &magnitude, &negative, &overflow);
-            *value = (magnitude != 0 || overflow) ? TRUE : FALSE;
+            *value = (!decimalToUInt64(&decimal, &magnitude) || magnitude != 0) ? TRUE : FALSE;
         } else {
             result = SCPI_ParamToChoice(context, &param, scpi_bool_def, &intval);
             if (result) {
@@ -1551,147 +1574,6 @@ scpi_bool_t SCPI_ParamChoice(scpi_t * context, const scpi_choice_def_t * options
     }
 
     return result;
-}
-
-/**
- * Parse one parameter and detect type
- * @param state
- * @param token
- * @return
- */
-int scpiParser_parseProgramData(lex_state_t * state, scpi_token_t * token) {
-    scpi_token_t tmp;
-    int result = 0;
-    int wsLen;
-    int suffixLen;
-    int realLen = 0;
-    realLen += scpiLex_WhiteSpace(state, &tmp);
-
-    if (result == 0) result = scpiLex_NondecimalNumericData(state, token);
-    if (result == 0) result = scpiLex_CharacterProgramData(state, token);
-    if (result == 0) {
-        result = scpiLex_DecimalNumericProgramData(state, token);
-        if (result != 0) {
-            wsLen = scpiLex_WhiteSpace(state, &tmp);
-            suffixLen = scpiLex_SuffixProgramData(state, &tmp);
-            if (suffixLen > 0) {
-                token->len += wsLen + suffixLen;
-                token->type = SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX;
-                result = token->len;
-            } else {
-                realLen += wsLen;
-            }
-        }
-    }
-
-    if (result == 0) result = scpiLex_StringProgramData(state, token);
-    if (result == 0) result = scpiLex_ArbitraryBlockProgramData(state, token);
-    if (result == 0) result = scpiLex_ProgramExpression(state, token);
-
-    realLen += scpiLex_WhiteSpace(state, &tmp);
-
-    return result + realLen;
-}
-
-/**
- * Skip all parameters to correctly detect end of command line.
- * @param state
- * @param token
- * @param numberOfParameters
- * @return
- */
-int scpiParser_parseAllProgramData(lex_state_t * state, scpi_token_t * token, int * numberOfParameters) {
-
-    int result;
-    scpi_token_t tmp;
-    int paramCount = 0;
-    char * separator = NULL;
-
-    token->len = -1;
-    token->type = SCPI_TOKEN_ALL_PROGRAM_DATA;
-    token->ptr = state->pos;
-
-
-    for (result = 1; result != 0; separator = state->pos, result = scpiLex_Comma(state, &tmp)) {
-        token->len += result;
-
-        result = scpiParser_parseProgramData(state, &tmp);
-        if (tmp.type != SCPI_TOKEN_UNKNOWN) {
-            token->len += result;
-        } else {
-            if (separator != NULL && !scpiLex_IsEos(state)) {
-                state->pos = separator;
-            }
-            token->type = SCPI_TOKEN_UNKNOWN;
-            token->len = 0;
-            paramCount = -1;
-            break;
-        }
-        paramCount++;
-    }
-
-    if (numberOfParameters != NULL) {
-        *numberOfParameters = paramCount;
-    }
-    return token->len;
-}
-
-/**
- * Skip complete command line - program header and parameters
- * @param state
- * @param buffer
- * @param len
- * @return
- */
-int scpiParser_detectProgramMessageUnit(scpi_parser_state_t * state, char * buffer, int len) {
-    lex_state_t lex_state;
-    scpi_token_t tmp;
-    int result = 0;
-
-    lex_state.buffer = lex_state.pos = buffer;
-    lex_state.len = len;
-    state->numberOfParameters = 0;
-
-    /* ignore whitespace at the begginig */
-    scpiLex_WhiteSpace(&lex_state, &tmp);
-
-    if (scpiLex_ProgramHeader(&lex_state, &state->programHeader) >= 0) {
-        if (scpiLex_WhiteSpace(&lex_state, &tmp) > 0) {
-            scpiParser_parseAllProgramData(&lex_state, &state->programData, &state->numberOfParameters);
-        } else {
-            invalidateToken(&state->programData, lex_state.pos);
-        }
-    } else {
-        invalidateToken(&state->programHeader, lex_state.buffer);
-        invalidateToken(&state->programData, lex_state.buffer);
-    }
-
-    if (result == 0) result = scpiLex_NewLine(&lex_state, &tmp);
-    if (result == 0) result = scpiLex_Semicolon(&lex_state, &tmp);
-
-    if (!scpiLex_IsEos(&lex_state) && (result == 0)) {
-        /* IEEE 488.2 6.1.6.1.1 */
-        while (!scpiLex_IsEos(&lex_state) && (result == 0)) {
-            lex_state.pos++;
-            result = scpiLex_NewLine(&lex_state, &tmp);
-            if (result == 0) result = scpiLex_Semicolon(&lex_state, &tmp);
-        }
-
-        state->programHeader.len = 1;
-        state->programHeader.type = SCPI_TOKEN_INVALID;
-
-        invalidateToken(&state->programData, lex_state.buffer);
-    }
-
-    if (SCPI_TOKEN_SEMICOLON == tmp.type) {
-        state->termination = SCPI_MESSAGE_TERMINATION_SEMICOLON;
-    } else if (SCPI_TOKEN_NL == tmp.type) {
-        state->termination = SCPI_MESSAGE_TERMINATION_NL;
-    } else {
-        state->termination = SCPI_MESSAGE_TERMINATION_NONE;
-    }
-
-    return lex_state.pos - lex_state.buffer;
 }
 
 /**

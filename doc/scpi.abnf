@@ -1,0 +1,223 @@
+; SCPI program and response message syntax accepted / produced by libscpi
+;
+; Notation: ABNF, RFC 5234 (with RFC 7405 %s/%i for case).  Literal strings
+; in ABNF are case-insensitive, as are SCPI mnemonics and keywords.
+;
+; References:
+;   [488.2]   IEEE Std 488.2-1992, chapters 7 (program messages) and
+;             8 (response messages)
+;   [SCPI-1]  SCPI-99 Volume 1, chapter 8.3 (channel and numeric lists)
+;
+; Rules marked "library:" describe where libscpi is more lenient or more
+; strict than the standard.  Parts that cannot be expressed in ABNF are
+; written as prose-val (<...>).
+
+; ---------------------------------------------------------------------------
+; Program messages                                              [488.2 7.3]
+; ---------------------------------------------------------------------------
+
+terminated-program-message = program-message program-message-terminator
+
+program-message      = [ program-message-unit
+                         *( program-message-unit-separator
+                            program-message-unit ) ] *ws
+
+program-message-unit = *ws ( command-message-unit / query-message-unit )
+
+command-message-unit = command-program-header
+                       [ program-header-separator program-data-list ]
+                       *ws
+
+query-message-unit   = query-program-header
+                       [ program-header-separator program-data-list ]
+                       *ws
+
+program-data-list    = program-data *( program-data-separator program-data )
+
+; ---------------------------------------------------------------------------
+; Separators and terminator                                     [488.2 7.4, 7.5]
+; ---------------------------------------------------------------------------
+
+program-message-unit-separator = *ws ";"                       ; 7.4.1
+
+program-data-separator         = *ws "," *ws                   ; 7.4.2
+
+program-header-separator       = 1*ws                          ; 7.4.3
+
+program-message-terminator     = LF / end-message              ; 7.5
+                       ; CR LF is accepted: the CR is trailing white space.
+                       ; [488.2] also allows NL^END and plain END; END is
+                       ; signalled by SCPI_Input(context, NULL, 0).
+
+end-message          = <END>
+                       ; END is signalled by SCPI_Input(context, NULL, 0)
+
+ws                   = %x00-09 / %x0B-20                       ; 7.4.1.2
+
+; ---------------------------------------------------------------------------
+; Program headers                                               [488.2 7.6]
+; ---------------------------------------------------------------------------
+
+command-program-header = simple-command-program-header
+                       / compound-command-program-header
+                       / common-command-program-header         ; 7.6.1
+
+query-program-header   = ( simple-command-program-header
+                         / compound-command-program-header
+                         / common-command-program-header ) "?" ; 7.6.2
+
+simple-command-program-header   = program-mnemonic
+compound-command-program-header = [ ":" ] program-mnemonic
+                                  *( ":" program-mnemonic )
+                       ; covers simple-command-program-header as well
+common-command-program-header   = "*" program-mnemonic
+
+program-mnemonic     = ALPHA *( ALPHA / DIGIT / "_" )          ; 7.6.1.2
+                       ; header length is not limited (7.6.1.4.1: 12
+                       ; characters recommended).  Matching a header against
+                       ; the command table (short / long form, [optional]
+                       ; nodes, numeric suffix #) is semantics, not syntax:
+                       ; see SCPI-99 Vol. 1, 6.2 and libscpi/src/utils.c.
+                       ;
+                       ; Header compounding after ";" (7.6.1.5, SCPI-99
+                       ; Vol. 1 6.2.4): a header not starting with ":" or
+                       ; "*" is relative to the path of the previous
+                       ; compound header in the same message.
+
+; ---------------------------------------------------------------------------
+; Program data                                                  [488.2 7.7]
+; ---------------------------------------------------------------------------
+
+program-data         = character-program-data
+                     / decimal-numeric-program-data [ *ws suffix-program-data ]
+                     / nondecimal-numeric-program-data
+                     / string-program-data
+                     / arbitrary-block-program-data
+                     / expression-program-data
+                       ; library: the alternatives are tried in this order:
+                       ; nondecimal, character, decimal (with suffix),
+                       ; string, block, expression.  A suffix alone
+                       ; ("/V", 7.7.3.4.5) is not accepted as an element.
+
+character-program-data = program-mnemonic                      ; 7.7.1
+
+decimal-numeric-program-data = mantissa [ *ws exponent ]       ; 7.7.2
+mantissa             = [ sign ] ( 1*DIGIT [ "." *DIGIT ] / "." 1*DIGIT )
+exponent             = "E" *ws [ sign ] 1*DIGIT
+                       ; white space around E: syntax diagram in 7.7.2.2
+sign                 = "+" / "-"
+                       ; ambiguity: "1 E3" is a number with exponent,
+                       ; "1 EV" is a number with suffix EV, "1 E" is a
+                       ; number with suffix E.  The exponent is taken only
+                       ; when at least one digit follows.
+
+suffix-program-data  = "/"
+                     / [ "/" ] 1*ALPHA suffix-tail             ; 7.7.3
+suffix-tail          = [ "-" ] [ DIGIT ]
+                       *( ( "/" / "." ) *ALPHA [ "-" ] [ DIGIT ] )
+                       ; library (lenient): [488.2] is
+                       ;   [ "/" ] suffix-unit-element
+                       ;   *( ( "/" / "." ) suffix-unit-element )
+                       ;   suffix-unit-element = 1*ALPHA [ [ "-" ] DIGIT ]
+                       ; libscpi also takes a lone "/", letters missing
+                       ; after "/" or ".", and "-" without a digit.  The
+                       ; meaning of a suffix (units, multipliers) is
+                       ; semantics, see libscpi/src/units.c.
+
+nondecimal-numeric-program-data                                ; 7.7.4
+                     = "#" ( "H" 1*HEXDIG
+                           / "Q" 1*%x30-37
+                           / "B" 1*%x30-31 )
+
+string-program-data  = DQUOTE *( dq-char / 2DQUOTE ) DQUOTE
+                     / "'" *( sq-char / "''" ) "'"             ; 7.7.5
+dq-char              = %x00-21 / %x23-7F
+sq-char              = %x00-26 / %x28-7F
+                       ; all 7-bit codes, NL included, are data
+
+arbitrary-block-program-data                                   ; 7.7.6
+                     = "#" nonzero-digit definite-length
+                       ; library: the indefinite format "#0" ... NL^END
+                       ; is not supported; it needs END with the last
+                       ; byte, which transports such as TCP or UART lack
+nonzero-digit        = %x31-39
+definite-length      = <N DIGIT, then L data bytes>
+                       ; exactly N digits (N = value of nonzero-digit),
+                       ; then exactly L 8-bit bytes (L = decimal value of
+                       ; the digits)
+
+expression-program-data = "(" *expression-char ")"             ; 7.7.7
+expression-char      = %x20-21 / %x24-26 / %x2A-3A / %x3C-7E
+                       ; any printable character except DQUOTE # ' ( ) ;
+                       ; library: nested expressions (7.7.7.2) are not
+                       ; supported
+
+; ---------------------------------------------------------------------------
+; Expression contents parsed by SCPI_Expr*                      [SCPI-1 8.3]
+; (the text between the parentheses of expression-program-data)
+; ---------------------------------------------------------------------------
+
+numeric-list         = *SP [ numeric-range
+                       *( "," *SP numeric-range ) ]           ; 8.3.3
+                       ; library: an empty list "()" or "( )" has no
+                       ; entries
+numeric-range        = decimal-numeric-program-data *SP
+                       [ ":" *SP decimal-numeric-program-data *SP ]
+                       ; only SP: expression-char excludes other white space
+
+channel-list         = *SP "@" channel-range
+                       *( "," channel-range )                  ; 8.3.2
+channel-range        = channel-spec [ ":" channel-spec ]
+                       ; both channel-spec of a range must have the same
+                       ; number of dimensions
+channel-spec         = *SP decimal-numeric-program-data *SP
+                       *( "!" *SP decimal-numeric-program-data *SP )
+                       ; library: module channel lists and channel names
+                       ; (8.3.2) are not supported
+
+; ---------------------------------------------------------------------------
+; Response messages                                             [488.2 8.3]
+; (produced by SCPI_Result*; the library writes, it does not parse them)
+; ---------------------------------------------------------------------------
+
+terminated-response-message = response-message response-message-terminator
+
+response-message     = response-message-unit
+                       *( ";" response-message-unit )          ; 8.4.1
+
+response-message-unit = response-data *( "," response-data )   ; 8.4.2
+                       ; libscpi writes no <RESPONSE HEADER> (8.6)
+
+response-message-terminator = LF                               ; 8.5
+                       ; library: SCPI_LINE_ENDING (default LF, may be
+                       ; CR LF)
+
+response-data        = character-response-data                 ; 8.7.1
+                     / nr1-numeric-response-data               ; 8.7.2
+                     / nr2-numeric-response-data               ; 8.7.3
+                     / nr3-numeric-response-data               ; 8.7.4
+                     / hexadecimal-numeric-response-data       ; 8.7.5
+                     / octal-numeric-response-data             ; 8.7.6
+                     / binary-numeric-response-data            ; 8.7.7
+                     / string-response-data                    ; 8.7.8
+                     / definite-length-arbitrary-block-response-data
+                                                               ; 8.7.9
+                     / arbitrary-ascii-response-data           ; 8.7.11
+
+character-response-data   = UPALPHA *( UPALPHA / DIGIT / "_" )
+UPALPHA                   = %x41-5A
+nr1-numeric-response-data = [ sign ] 1*DIGIT
+nr2-numeric-response-data = [ sign ] *DIGIT "." 1*DIGIT
+nr3-numeric-response-data = [ sign ] 1*DIGIT [ "." *DIGIT ]
+                            %s"E" sign 1*DIGIT
+                       ; INF / NINF / NAN are written as 9.9E+37,
+                       ; -9.9E+37 and 9.91E+37 (SCPI-99 Vol. 1 7.2.1)
+hexadecimal-numeric-response-data = %s"#H" 1*( DIGIT / %x41-46 )
+octal-numeric-response-data       = %s"#Q" 1*%x30-37
+binary-numeric-response-data      = %s"#B" 1*%x30-31
+string-response-data = DQUOTE *( dq-char / 2DQUOTE ) DQUOTE
+definite-length-arbitrary-block-response-data
+                     = "#" nonzero-digit definite-length
+arbitrary-ascii-response-data = <raw text from SCPI_ResultCharacters>
+                       ; chosen by the application; must not contain a
+                       ; separator or terminator

@@ -75,69 +75,6 @@ char * strnpbrk(const char *str, size_t size, const char *set) {
 }
 
 /**
- * Converts signed/unsigned 32 bit integer value to string in specific base
- * @param val   integer value
- * @param str   converted textual representation
- * @param len   string buffer length
- * @param base  output base
- * @param sign
- * @return number of bytes written to str (without '\0')
- */
-size_t UInt32ToStrBaseSign(uint32_t val, char * str, size_t len, int8_t base, scpi_bool_t sign) {
-    const char digits[] = "0123456789ABCDEF";
-
-#define ADD_CHAR(c) if (pos < len) str[pos++] = (c)
-    uint32_t x = 0;
-    int_fast8_t digit;
-    size_t pos = 0;
-    uint32_t uval = val;
-
-    if (uval == 0) {
-        ADD_CHAR('0');
-    } else {
-
-        switch (base) {
-            case 2:
-                x = 0x80000000L;
-                break;
-            case 8:
-                x = 0x40000000L;
-                break;
-            default:
-            case 10:
-                base = 10;
-                x = 1000000000L;
-                break;
-            case 16:
-                x = 0x10000000L;
-                break;
-        }
-
-        /* add sign for numbers in base 10 */
-        if (sign && ((int32_t) val < 0) && (base == 10)) {
-            uval = -val;
-            ADD_CHAR('-');
-        }
-
-        /* remove leading zeros */
-        while ((uval / x) == 0) {
-            x /= base;
-        }
-
-        do {
-            digit = (uint8_t) (uval / x);
-            ADD_CHAR(digits[digit]);
-            uval -= digit * x;
-            x /= base;
-        } while (x && (pos < len));
-    }
-
-    if (pos < len) str[pos] = 0;
-    return pos;
-#undef ADD_CHAR
-}
-
-/**
  * Converts signed 32 bit integer value to string
  * @param val   integer value
  * @param str   converted textual representation
@@ -145,7 +82,7 @@ size_t UInt32ToStrBaseSign(uint32_t val, char * str, size_t len, int8_t base, sc
  * @return number of bytes written to str (without '\0')
  */
 size_t SCPI_Int32ToStr(int32_t val, char * str, size_t len) {
-    return UInt32ToStrBaseSign((uint32_t) val, str, len, 10, TRUE);
+    return UInt64ToStrBaseSign((uint64_t) (int64_t) val, str, len, 10, TRUE);
 }
 
 /**
@@ -157,7 +94,7 @@ size_t SCPI_Int32ToStr(int32_t val, char * str, size_t len) {
  * @return number of bytes written to str (without '\0')
  */
 size_t SCPI_UInt32ToStrBase(uint32_t val, char * str, size_t len, int8_t base) {
-    return UInt32ToStrBaseSign(val, str, len, base, FALSE);
+    return UInt64ToStrBaseSign(val, str, len, base, FALSE);
 }
 
 /**
@@ -170,57 +107,37 @@ size_t SCPI_UInt32ToStrBase(uint32_t val, char * str, size_t len, int8_t base) {
  * @return number of bytes written to str (without '\0')
  */
 size_t UInt64ToStrBaseSign(uint64_t val, char * str, size_t len, int8_t base, scpi_bool_t sign) {
-    const char digits[] = "0123456789ABCDEF";
-
-#define ADD_CHAR(c) if (pos < len) str[pos++] = (c)
-    uint64_t x = 0;
-    int_fast8_t digit;
     size_t pos = 0;
-    uint64_t uval = val;
+    size_t end;
+    size_t i;
+    uint64_t x;
 
-    if (uval == 0) {
-        ADD_CHAR('0');
-    } else {
-
-        switch (base) {
-            case 2:
-                x = 0x8000000000000000ULL;
-                break;
-            case 8:
-                x = 0x8000000000000000ULL;
-                break;
-            default:
-            case 10:
-                x = 10000000000000000000ULL;
-                base = 10;
-                break;
-            case 16:
-                x = 0x1000000000000000ULL;
-                break;
-        }
-
+    if ((base != 2) && (base != 8) && (base != 16)) {
+        base = 10;
         /* add sign for numbers in base 10 */
-        if (sign && ((int64_t) val < 0) && (base == 10)) {
-            uval = -val;
-            ADD_CHAR('-');
+        if (sign && ((int64_t) val < 0)) {
+            val = 0 - val;
+            if (len > 0) {
+                str[pos++] = '-';
+            }
         }
-
-        /* remove leading zeros */
-        while ((uval / x) == 0) {
-            x /= base;
-        }
-
-        do {
-            digit = (uint8_t) (uval / x);
-            ADD_CHAR(digits[digit]);
-            uval -= digit * x;
-            x /= base;
-        } while (x && (pos < len));
     }
 
-    if (pos < len) str[pos] = 0;
-    return pos;
-#undef ADD_CHAR
+    end = pos;
+    x = val;
+    do {
+        end++;
+        x /= base;
+    } while (x > 0);
+    if (end < len) {
+        str[end] = 0;
+    }
+    for (i = end; i-- > pos; val /= base) {
+        if (i < len) {
+            str[i] = "0123456789ABCDEF"[val % base];
+        }
+    }
+    return end < len ? end : len;
 }
 
 /**
@@ -297,162 +214,57 @@ size_t SCPI_DoubleToStr(double val, char * str, size_t len) {
     return strlen(str);
 }
 
-/**
- * Converts decimal numeric string to integer, rounded to nearest, half away from zero
- * @param str   string value
- * @param len   string length
- * @param magnitude    absolute value of the result
- * @param negative     sign of the result
- * @param overflow     magnitude does not fit to 64 bits
- * @return      number of bytes used in string
- */
-size_t strDecimalToUInt64(const char * str, size_t len, uint64_t * magnitude, scpi_bool_t * negative, scpi_bool_t * overflow) {
-    const uint64_t max = (uint64_t) -1;
-    double unused;
-    size_t end = strToDouble(str, len, &unused);
-    size_t i = 0;
-    size_t first_digit;
-    long integer_digits = 0;
-    long exponent = 0;
-    long position = 0;
-    uint64_t result = 0;
-    scpi_bool_t exponent_negative = FALSE;
-    scpi_bool_t fraction = FALSE;
-    int digit;
-
-    *magnitude = 0;
-    *negative = FALSE;
-    *overflow = FALSE;
-
-    if (end == 0) {
-        return 0;
-    }
-
-    while (i < end && isWhiteSpace(str[i])) {
-        i++;
-    }
-    if (i < end && (str[i] == '+' || str[i] == '-')) {
-        *negative = str[i] == '-';
-        i++;
-    }
-    first_digit = i;
-    for (; i < end && (str[i] == '.' || (str[i] >= '0' && str[i] <= '9')); i++) {
-        if (str[i] == '.') {
-            fraction = TRUE;
-        } else if (!fraction) {
-            integer_digits++;
-        }
-    }
-    for (; i < end && str[i] != 'e' && str[i] != 'E'; i++) {
-    }
-    if (i < end) {
-        for (i++; i < end && (str[i] < '0' || str[i] > '9'); i++) {
-            if (str[i] == '-') {
-                exponent_negative = TRUE;
-            }
-        }
-        for (; i < end && exponent < 100000; i++) {
-            exponent = exponent * 10 + (str[i] - '0');
-        }
-        if (exponent_negative) {
-            exponent = -exponent;
-        }
-    }
-
-    /* IEEE 488.2 7.7.2.4.2 */
-    integer_digits += exponent;
-    for (i = first_digit; i < end && position <= integer_digits; i++) {
-        if (str[i] == '.') {
-            continue;
-        }
-        if (str[i] < '0' || str[i] > '9') {
-            break;
-        }
-        digit = str[i] - '0';
-        if (position < integer_digits) {
-            if (result > (max - digit) / 10) {
-                *overflow = TRUE;
-                return end;
-            }
-            result = result * 10 + digit;
-        } else if (digit >= 5) {
-            if (result == max) {
-                *overflow = TRUE;
-                return end;
-            }
-            result++;
-        }
-        position++;
-    }
-    for (; position < integer_digits && result != 0; position++) {
-        if (result > max / 10) {
-            *overflow = TRUE;
-            return end;
-        }
-        result *= 10;
-    }
-
-    *magnitude = result;
-    return end;
-}
-
 static const double powers_of_ten[] = {
     1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
     1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22
 };
 
 /**
- * Converts string to double (64 bit) representation
+ * Parse decimal numeric string
  * @param str   string value
  * @param len   string length
- * @param val   double result
- * @return      number of bytes used in string
+ * @param decimal   the number
+ * @return      number of bytes used in string, 0 if there is no number
  */
-size_t strToDouble(const char * str, size_t len, double * val) {
-    size_t i = 0;
+size_t strToDecimal(const char * str, size_t len, scpi_decimal_t * decimal) {
+    const uint64_t max = (uint64_t) -1;
+    size_t i;
     size_t end;
     size_t digits = 0;
-    size_t mantissa_digits = 0;
-    uint64_t mantissa = 0;
-    long exponent = 0;
-    long exponent_value = 0;
-    scpi_bool_t negative = FALSE;
-    scpi_bool_t exponent_negative = FALSE;
     scpi_bool_t fraction = FALSE;
-    double result;
-    char buffer[32];
-    size_t buffer_len;
+    scpi_bool_t exponent_negative = FALSE;
 
-    while (i < len && isWhiteSpace(str[i])) {
-        i++;
-    }
+    memset(decimal, 0, sizeof (*decimal));
+
+    i = skipWhitespace(str, len);
     if (i < len && (str[i] == '+' || str[i] == '-')) {
-        negative = str[i] == '-';
+        decimal->negative = str[i] == '-';
         i++;
     }
     for (; i < len; i++) {
         if (str[i] == '.' && !fraction) {
             fraction = TRUE;
-            continue;
-        }
-        if (str[i] < '0' || str[i] > '9') {
+            decimal->mantissa_len++;
+        } else if (str[i] >= '0' && str[i] <= '9') {
+            unsigned int digit = str[i] - '0';
+            digits++;
+            if (digit || decimal->mantissa_len) {
+                decimal->mantissa_len++;
+            }
+            if (!decimal->next_digit && decimal->mantissa > (max - digit) / 10) {
+                decimal->next_digit = str[i];
+            }
+            if (!decimal->next_digit) {
+                decimal->mantissa = decimal->mantissa * 10 + digit;
+                decimal->exponent -= fraction;
+            } else {
+                decimal->exponent += !fraction;
+            }
+        } else {
             break;
-        }
-        digits++;
-        if (mantissa_digits < 19) {
-            if (mantissa != 0 || str[i] != '0') {
-                mantissa = mantissa * 10 + (uint64_t) (str[i] - '0');
-                mantissa_digits++;
-            }
-            if (fraction) {
-                exponent--;
-            }
-        } else if (!fraction) {
-            exponent++;
         }
     }
     if (digits == 0) {
-        *val = 0;
         return 0;
     }
     end = i;
@@ -465,16 +277,62 @@ size_t strToDouble(const char * str, size_t len, double * val) {
             exponent_negative = str[i] == '-';
             i++;
         }
-        if (i < len && str[i] >= '0' && str[i] <= '9') {
-            for (; i < len && str[i] >= '0' && str[i] <= '9'; i++) {
-                if (exponent_value < 100000) {
-                    exponent_value = exponent_value * 10 + (str[i] - '0');
-                }
+        for (; i < len && str[i] >= '0' && str[i] <= '9'; i++) {
+            if (decimal->exponent_value < 100000) {
+                decimal->exponent_value = decimal->exponent_value * 10 + (str[i] - '0');
             }
-            exponent += exponent_negative ? -exponent_value : exponent_value;
-            end = i;
+            end = i + 1;
         }
+        decimal->exponent += exponent_negative ? -decimal->exponent_value : decimal->exponent_value;
     }
+    return end;
+}
+
+/**
+ * Convert decimal number to integer, rounded to nearest, half away from zero
+ * @param decimal
+ * @param magnitude absolute value of the result
+ * @return FALSE if the magnitude does not fit to 64 bits
+ */
+scpi_bool_t decimalToUInt64(const scpi_decimal_t * decimal, uint64_t * magnitude) {
+    const uint64_t max = (uint64_t) -1;
+    uint64_t result = decimal->mantissa;
+    long exponent = decimal->exponent;
+    scpi_bool_t round_up = (decimal->next_digit >= '5') && (exponent == 0);
+
+    if (decimal->next_digit && exponent > 0) {
+        return FALSE;
+    }
+
+    /* IEEE 488.2 7.7.2.4.2 */
+    for (; exponent < 0 && (result || round_up); exponent++) {
+        round_up = result % 10 >= 5;
+        result /= 10;
+    }
+    for (; exponent > 0 && result; exponent--) {
+        if (result > max / 10) {
+            return FALSE;
+        }
+        result *= 10;
+    }
+    if (round_up && result++ == max) {
+        return FALSE;
+    }
+    *magnitude = result;
+    return TRUE;
+}
+
+/**
+ * Convert decimal number to double
+ * @param decimal
+ * @return the number, infinity if it is out of range
+ */
+double decimalToDouble(const scpi_decimal_t * decimal) {
+    uint64_t mantissa = decimal->mantissa;
+    long exponent = decimal->exponent;
+    double result;
+    char buffer[32];
+    size_t len;
 
     if (DBL_MANT_DIG >= 53 && mantissa <= ((uint64_t) 1 << 53) && exponent >= -22 && exponent <= 22) {
         result = (double) mantissa;
@@ -484,35 +342,29 @@ size_t strToDouble(const char * str, size_t len, double * val) {
             result *= powers_of_ten[exponent];
         }
     } else {
-        buffer_len = UInt64ToStrBaseSign(mantissa, buffer, sizeof (buffer), 10, FALSE);
-        buffer[buffer_len++] = 'e';
-        SCPI_Int32ToStr((int32_t) exponent, buffer + buffer_len, sizeof (buffer) - buffer_len);
+        len = UInt64ToStrBaseSign(mantissa, buffer, sizeof (buffer), 10, FALSE);
+        buffer[len++] = 'e';
+        SCPI_Int32ToStr((int32_t) exponent, buffer + len, sizeof (buffer) - len);
         result = strtod(buffer, NULL);
     }
-
-    *val = negative ? -result : result;
-    return end;
+    return decimal->negative ? -result : result;
 }
 
 /**
- * Converts string to float (32 bit) representation
- * @param str   string value
- * @param len   string length
- * @param val   float result
- * @return      number of bytes used in string
+ * Round double to float
+ * @param val
+ * @return the number, infinity if it is out of range
  */
-size_t strToFloat(const char * str, size_t len, float * val) {
-    double tmp;
+float doubleToFloat(double val) {
     /* FLT_MAX + 1/2 ulp, smaller values round to FLT_MAX */
-    double overflow = (double) FLT_MAX + ldexp(1.0, FLT_MAX_EXP - FLT_MANT_DIG - 1);
-    size_t result = strToDouble(str, len, &tmp);
-    if (fabs(tmp) >= overflow) {
-        tmp = tmp > 0 ? HUGE_VAL : -HUGE_VAL;
-    } else if (fabs(tmp) > FLT_MAX) {
-        tmp = tmp > 0 ? FLT_MAX : -FLT_MAX;
+    const double overflow = (double) FLT_MAX + ldexp(1.0, FLT_MAX_EXP - FLT_MANT_DIG - 1);
+
+    if (fabs(val) >= overflow) {
+        val = val > 0 ? HUGE_VAL : -HUGE_VAL;
+    } else if (fabs(val) > FLT_MAX) {
+        val = val > 0 ? FLT_MAX : -FLT_MAX;
     }
-    *val = (float) tmp;
-    return result;
+    return (float) val;
 }
 
 /**
@@ -536,41 +388,31 @@ scpi_bool_t compareStr(const char * str1, size_t len1, const char * str2, size_t
 }
 
 /**
- * Compare two strings, one be longer but may contains only numbers in that section
- * @param str1
- * @param len1
- * @param str2
- * @param len2
- * @return MATCH_OK if strings match, MATCH_SUFFIX_OUT_OF_RANGE if the number
- *         does not fit int32_t, MATCH_NONE otherwise
+ * Read numeric suffix of a program mnemonic
+ * @param str
+ * @param len
+ * @param num the number, written only if len > 0 and the result is MATCH_OK
+ * @return MATCH_OK, MATCH_SUFFIX_OUT_OF_RANGE if the number does not fit
+ *         int32_t, MATCH_NONE if it is no number
  */
-match_result_t compareStrAndNum(const char * str1, size_t len1, const char * str2, size_t len2, int32_t * num) {
-    match_result_t result = MATCH_NONE;
-    size_t i;
+static match_result_t numericSuffix(const char * str, size_t len, int32_t * num) {
+    match_result_t result = MATCH_OK;
     int32_t tmpNum = 0;
+    size_t i;
 
-    if (len2 < len1) {
-        return MATCH_NONE;
-    }
-
-    if (SCPIDEFINE_strncasecmp(str1, str2, len1) == 0) {
-        result = MATCH_OK;
-
-        for (i = len1; i < len2; i++) {
-            if (!isdigit((int) str2[i])) {
-                return MATCH_NONE;
-            }
-            if (tmpNum > (0x7FFFFFFFL - (str2[i] - '0')) / 10) {
-                result = MATCH_SUFFIX_OUT_OF_RANGE;
-            } else {
-                tmpNum = tmpNum * 10 + (str2[i] - '0');
-            }
+    for (i = 0; i < len; i++) {
+        if (!isdigit((unsigned char) str[i])) {
+            return MATCH_NONE;
         }
-        if ((result == MATCH_OK) && num && len1 != len2) {
-            *num = tmpNum;
+        if (tmpNum > (0x7FFFFFFFL - (str[i] - '0')) / 10) {
+            result = MATCH_SUFFIX_OUT_OF_RANGE;
+        } else {
+            tmpNum = tmpNum * 10 + (str[i] - '0');
         }
     }
-
+    if ((result == MATCH_OK) && num && (len > 0)) {
+        *num = tmpNum;
+    }
     return result;
 }
 
@@ -619,13 +461,10 @@ static size_t patternSeparatorShortPos(const char * pattern, size_t len) {
  * @return position of separator or len
  */
 static size_t patternSeparatorPos(const char * pattern, size_t len) {
-
-    char * separator = strnpbrk(pattern, len, "?:[]");
-    if (separator == NULL) {
-        return len;
-    } else {
-        return separator - pattern;
+    size_t i;
+    for (i = 0; (i < len) && (pattern[i] != '?') && (pattern[i] != ':') && (pattern[i] != '[') && (pattern[i] != ']'); i++) {
     }
+    return i;
 }
 
 /**
@@ -635,15 +474,10 @@ static size_t patternSeparatorPos(const char * pattern, size_t len) {
  * @return position of separator or len
  */
 static size_t cmdSeparatorPos(const char * cmd, size_t len) {
-    char * separator = strnpbrk(cmd, len, ":?");
-    size_t result;
-    if (separator == NULL) {
-        result = len;
-    } else {
-        result = separator - cmd;
+    size_t i;
+    for (i = 0; (i < len) && (cmd[i] != ':') && (cmd[i] != '?'); i++) {
     }
-
-    return result;
+    return i;
 }
 
 /**
@@ -652,29 +486,27 @@ static size_t cmdSeparatorPos(const char * cmd, size_t len) {
  * @param pattern_len
  * @param str
  * @param str_len
- * @return result of compareStrAndNum for numeric patterns, MATCH_OK or MATCH_NONE otherwise
+ * @return result of numericSuffix for numeric patterns, MATCH_OK or MATCH_NONE otherwise
  */
 match_result_t matchPattern(const char * pattern, size_t pattern_len, const char * str, size_t str_len, int32_t * num) {
-    int pattern_sep_pos_short;
+    scpi_bool_t numeric = (pattern_len > 0) && (pattern[pattern_len - 1] == '#');
+    size_t short_len;
+    size_t i = 0;
 
-    if ((pattern_len > 0) && pattern[pattern_len - 1] == '#') {
-        size_t new_pattern_len = pattern_len - 1;
-        match_result_t result;
-
-        pattern_sep_pos_short = patternSeparatorShortPos(pattern, new_pattern_len);
-
-        result = compareStrAndNum(pattern, new_pattern_len, str, str_len, num);
-        if (result == MATCH_NONE) {
-            result = compareStrAndNum(pattern, pattern_sep_pos_short, str, str_len, num);
-        }
-        return result;
-    } else {
-
-        pattern_sep_pos_short = patternSeparatorShortPos(pattern, pattern_len);
-
-        return (compareStr(pattern, pattern_len, str, str_len) ||
-                compareStr(pattern, pattern_sep_pos_short, str, str_len)) ? MATCH_OK : MATCH_NONE;
+    if (numeric) {
+        pattern_len--;
     }
+    while ((i < pattern_len) && (i < str_len)
+            && (tolower((unsigned char) pattern[i]) == tolower((unsigned char) str[i]))) {
+        i++;
+    }
+    if (i < pattern_len) {
+        short_len = patternSeparatorShortPos(pattern, pattern_len);
+        if (i != short_len) {
+            return MATCH_NONE;
+        }
+    }
+    return numeric ? numericSuffix(str + i, str_len - i, num) : ((i == str_len) ? MATCH_OK : MATCH_NONE);
 }
 
 /**
@@ -1235,7 +1067,7 @@ char * SCPI_dtostre(double __val, char * __s, size_t __ssize, unsigned char __pr
             }
             s++;
         }
-        UInt32ToStrBaseSign(decpt, s, 5, 10, 0);
+        UInt64ToStrBaseSign(decpt, s, 5, 10, 0);
         if (s[1] == 0) {
             s[2] = s[1];
             s[1] = s[0];

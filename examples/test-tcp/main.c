@@ -239,8 +239,7 @@ int main(int argc, char** argv) {
             }
         }
 
-        /* An unterminated message of this client stays in the parser input buffer
-         * and is processed together with the next input. */
+        SCPI_InputClear(&scpi_context);
         close(clifd);
     }
 
