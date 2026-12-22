@@ -157,37 +157,6 @@ static scpi_bool_t processCommand(scpi_t * context) {
 }
 
 /**
- * Cycle all patterns and search matching pattern. Execute command callback.
- * @param context
- * @result MATCH_OK if context->paramlist is filled with correct values
- */
-static match_result_t findCommandHeader(scpi_t * context, const char * header, int len) {
-    int32_t i;
-    const scpi_command_t * cmd;
-    match_result_t result = MATCH_NONE;
-    char first = header[(len > 1) && (header[0] == ':')];
-
-    for (i = 0; context->cmdlist[i].pattern != NULL; i++) {
-        cmd = &context->cmdlist[i];
-        /* skip most of other commands quickly, letters differ in low 5 bits */
-        if ((cmd->pattern[0] != '[') && ((cmd->pattern[cmd->pattern[0] == ':'] ^ first) & 0x1f)) {
-            continue;
-        }
-        switch (matchCommand(cmd->pattern, header, len, NULL, 0, 0)) {
-            case MATCH_OK:
-                context->param_list.cmd = cmd;
-                return MATCH_OK;
-            case MATCH_SUFFIX_OUT_OF_RANGE:
-                result = MATCH_SUFFIX_OUT_OF_RANGE;
-                break;
-            default:
-                break;
-        }
-    }
-    return result;
-}
-
-/**
  * Execute one program message unit, or push its error if the scanner rejected it
  * @param context
  * @param prev - header of the previous unit, updated for the next unit
@@ -220,7 +189,8 @@ static void parseUnit(scpi_t * context, scpi_token_t * prev, char * data, const 
         composeCompoundCommand(prev, &header);
 
         if (valid) {
-            match = findCommandHeader(context, header.ptr, header.len);
+            list->cmd = NULL;
+            match = findCommand(context->cmdlist, &list->cmd, header.ptr, header.len, NULL, 0, 0);
             if (match == MATCH_OK) {
 
                 list->data = data;
@@ -1581,6 +1551,20 @@ scpi_bool_t SCPI_ParamChoice(scpi_t * context, const scpi_choice_def_t * options
     return result;
 }
 
+static match_result_t matchCurrent(scpi_t * context, const char * cmd, size_t len, int32_t * numbers, size_t numbers_len, int32_t default_value) {
+    const scpi_command_t * current = context->param_list.cmd;
+
+    if (!current) {
+        return MATCH_NONE;
+    }
+
+#if USE_COMMAND_SUBTABLES
+    return findCommand(context->cmdlist, &current, cmd, len, numbers, numbers_len, default_value);
+#else
+    return matchCommand(current->pattern, cmd, len, numbers, numbers_len, default_value);
+#endif
+}
+
 /**
  * Check current command
  *  - suitable for one handle to multiple commands
@@ -1589,14 +1573,7 @@ scpi_bool_t SCPI_ParamChoice(scpi_t * context, const scpi_choice_def_t * options
  * @return
  */
 scpi_bool_t SCPI_IsCmd(scpi_t * context, const char * cmd) {
-    const char * pattern;
-
-    if (!context->param_list.cmd) {
-        return FALSE;
-    }
-
-    pattern = context->param_list.cmd->pattern;
-    return matchCommand(pattern, cmd, strlen(cmd), NULL, 0, 0) == MATCH_OK;
+    return matchCurrent(context, cmd, strlen(cmd), NULL, 0, 0) == MATCH_OK;
 }
 
 #if USE_COMMAND_TAGS
@@ -1620,11 +1597,7 @@ scpi_bool_t SCPI_Match(const char * pattern, const char * value, size_t len) {
 }
 
 scpi_bool_t SCPI_CommandNumbers(scpi_t * context, int32_t * numbers, size_t len, int32_t default_value) {
-    if (!context->param_list.cmd) {
-        return FALSE;
-    }
-
-    return matchCommand(context->param_list.cmd->pattern, context->param_list.cmd_raw.data, context->param_list.cmd_raw.length, numbers, len, default_value) == MATCH_OK;
+    return matchCurrent(context, context->param_list.cmd_raw.data, context->param_list.cmd_raw.length, numbers, len, default_value) == MATCH_OK;
 }
 
 /**

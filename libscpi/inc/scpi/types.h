@@ -174,10 +174,16 @@ extern "C" {
     typedef struct _scpi_command_t scpi_command_t;
 
 #if USE_COMMAND_TAGS
-	#define SCPI_CMD_LIST_END       {NULL, NULL, 0}
+	#define SCPI_CMD_TAG_END        , 0
 #else
-	#define SCPI_CMD_LIST_END       {NULL, NULL}
+	#define SCPI_CMD_TAG_END
 #endif
+#if USE_COMMAND_SUBTABLES
+	#define SCPI_CMD_COMMANDS_END   , NULL
+#else
+	#define SCPI_CMD_COMMANDS_END
+#endif
+	#define SCPI_CMD_LIST_END       {NULL, NULL SCPI_CMD_TAG_END SCPI_CMD_COMMANDS_END}
 
 
     /* scpi interface */
@@ -447,6 +453,15 @@ extern "C" {
 #if USE_COMMAND_TAGS
         int32_t tag;
 #endif /* USE_COMMAND_TAGS */
+#if USE_COMMAND_SUBTABLES
+        /* The pattern is a prefix of the patterns of this table, which start
+         * with ':' or '[', or are empty or "?" for the prefix alone. The entry
+         * itself is no command, its callback is not used.
+         * If more prefixes share one table, SCPI_IsCmd does not distinguish
+         * them. SCPI_CommandNumbers can change also the elements after the
+         * numbers of the command. */
+        const scpi_command_t * commands;
+#endif /* USE_COMMAND_SUBTABLES */
     };
 
     struct _scpi_interface_t {

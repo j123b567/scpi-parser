@@ -492,19 +492,31 @@ struct _match_t {
     int32_t * numbers;
     size_t numbers_len;
     int32_t default_value;
+    /* the only command to find, or NULL for any */
+    const scpi_command_t * command;
+    const scpi_command_t * found;
 };
 typedef struct _match_t match_t;
+
+#if USE_COMMAND_SUBTABLES
+#define SUBTABLE(command) ((command)->commands)
+#else
+#define SUBTABLE(command) ((const scpi_command_t *) NULL)
+#endif
+
+static match_result_t matchTable(match_t * m, const scpi_command_t * table, const char * cmd, size_t idx);
 
 /**
  * Match the rest of a command, try both to use and to omit each optional part
  * @param m
+ * @param table - table to continue with after the pattern, or NULL
  * @param pattern - rest of the pattern
  * @param cmd - rest of the command
  * @param idx - index of the next number
  * @param brackets - number of open brackets in the pattern before
  * @return see matchCommand
  */
-static match_result_t matchRest(const match_t * m, const char * pattern, const char * cmd, size_t idx, int brackets) {
+static match_result_t matchRest(match_t * m, const scpi_command_t * table, const char * pattern, const char * cmd, size_t idx, int brackets) {
     match_result_t result = MATCH_OK;
     match_result_t match;
     int32_t num;
@@ -512,9 +524,13 @@ static match_result_t matchRest(const match_t * m, const char * pattern, const c
     for (;;) {
         switch (*pattern) {
             case '\0':
+                if (table && (brackets == 0)) {
+                    match = matchTable(m, table, cmd, idx);
+                    return (match == MATCH_OK) ? result : match;
+                }
                 return ((cmd == m->end) && (brackets == 0)) ? result : MATCH_NONE;
             case '?':
-                return ((cmd + 1 == m->end) && (*cmd == '?') && (pattern[1] == '\0') && (brackets == 0)) ? result : MATCH_NONE;
+                return (!table && (cmd + 1 == m->end) && (*cmd == '?') && (pattern[1] == '\0') && (brackets == 0)) ? result : MATCH_NONE;
             case ']':
                 if (brackets == 0) {
                     return MATCH_NONE;
@@ -526,7 +542,7 @@ static match_result_t matchRest(const match_t * m, const char * pattern, const c
             {
                 int open = 0;
 
-                match = matchRest(m, pattern + 1, cmd, idx, brackets + 1);
+                match = matchRest(m, table, pattern + 1, cmd, idx, brackets + 1);
                 if (match != MATCH_NONE) {
                     return (match == MATCH_OK) ? result : match;
                 }
@@ -577,6 +593,78 @@ static match_result_t matchRest(const match_t * m, const char * pattern, const c
 }
 
 /**
+ * Find the first command of the table which matches the rest of a command
+ * @param m
+ * @param table
+ * @param cmd - rest of the command
+ * @param idx - index of the next number
+ * @return see matchCommand
+ */
+static match_result_t matchTable(match_t * m, const scpi_command_t * table, const char * cmd, size_t idx) {
+    match_result_t result = MATCH_NONE;
+    match_result_t match;
+    const char * first = cmd + ((cmd < m->end) && (*cmd == ':'));
+    char letter = (first < m->end) ? *first : '\0';
+
+    for (; table->pattern != NULL; table++) {
+        if (m->command && (m->command != table) && !SUBTABLE(table)) {
+            continue;
+        }
+        /* skip most of other commands quickly, letters differ in low 5 bits */
+        if ((table->pattern[0] != '[') && ((table->pattern[table->pattern[0] == ':'] ^ letter) & 0x1f)) {
+            continue;
+        }
+        match = matchRest(m, SUBTABLE(table), table->pattern, cmd, idx, 0);
+        if (match == MATCH_OK) {
+            if (!SUBTABLE(table)) {
+                m->found = table;
+            }
+            return MATCH_OK;
+        } else if (match != MATCH_NONE) {
+            result = match;
+        }
+    }
+    return result;
+}
+
+static void initMatch(match_t * m, const char * cmd, size_t len, int32_t *numbers, size_t numbers_len, int32_t default_value) {
+    m->end = cmd + len;
+    /* ":*IDN?" is an error */
+    if ((len > 1) && (cmd[0] == ':') && (cmd[1] != '*')) {
+        cmd++;
+    }
+    m->start = cmd;
+    m->numbers = numbers;
+    m->numbers_len = numbers ? numbers_len : 0;
+    m->default_value = default_value;
+    m->command = NULL;
+}
+
+/**
+ * Find command in the table of commands
+ * @param table
+ * @param command - in: the only command to find, or NULL for any,
+ *                  out: the found command if the result is MATCH_OK
+ * @param cmd - command header
+ * @param len - length of cmd
+ * @return see matchCommand
+ */
+match_result_t findCommand(const scpi_command_t * table, const scpi_command_t ** command, const char * cmd, size_t len, int32_t *numbers, size_t numbers_len, int32_t default_value) {
+    match_t m;
+    match_result_t result = MATCH_NONE;
+
+    initMatch(&m, cmd, len, numbers, numbers_len, default_value);
+    m.command = *command;
+    if (len > 0) {
+        result = matchTable(&m, table, m.start, 0);
+    }
+    if (result == MATCH_OK) {
+        *command = m.found;
+    }
+    return result;
+}
+
+/**
  * Compare pattern and command
  * @param pattern eg. [:MEASure]:VOLTage:DC?
  * @param cmd - command
@@ -587,16 +675,8 @@ static match_result_t matchRest(const match_t * m, const char * pattern, const c
 match_result_t matchCommand(const char * pattern, const char * cmd, size_t len, int32_t *numbers, size_t numbers_len, int32_t default_value) {
     match_t m;
 
-    m.end = cmd + len;
-    /* ":*IDN?" is an error */
-    if ((m.end - cmd > 1) && (cmd[0] == ':') && (cmd[1] != '*')) {
-        cmd++;
-    }
-    m.start = cmd;
-    m.numbers = numbers;
-    m.numbers_len = numbers ? numbers_len : 0;
-    m.default_value = default_value;
-    return (cmd == m.end) ? MATCH_NONE : matchRest(&m, pattern, cmd, 0, 0);
+    initMatch(&m, cmd, len, numbers, numbers_len, default_value);
+    return (len == 0) ? MATCH_NONE : matchRest(&m, NULL, pattern, m.start, 0, 0);
 }
 
 /**

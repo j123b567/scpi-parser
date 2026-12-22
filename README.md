@@ -52,6 +52,22 @@ SCPI parser library is based on these standards
 <tr><td>Numeric keyword suffix<br>Multiple identical capabilities<td><code>OUTput#:FREQuency</code></tr>
 </table>
 
+Large command tables can be divided to subtables, compile with `USE_COMMAND_SUBTABLES=1`. The whole group is skipped at once if its prefix does not match:
+```c
+static const scpi_command_t voltage_commands[] = {
+    {.pattern = "[:LEVel]", .callback = SetVoltage},
+    {.pattern = "[:LEVel]?", .callback = GetVoltage},
+    {.pattern = ":PROTection#?", .callback = GetProtection},
+    SCPI_CMD_LIST_END
+};
+
+const scpi_command_t scpi_commands[] = {
+    {.pattern = "*IDN?", .callback = SCPI_CoreIdnQ},
+    {.pattern = "OUTPut#:VOLTage", .commands = voltage_commands},
+    SCPI_CMD_LIST_END
+};
+```
+
 **Supported parameter types**
 <table>
 <tr><th>Type<th>Example</tr>
