@@ -68,6 +68,12 @@ const scpi_command_t scpi_commands[] = {
 };
 ```
 
+The number of parameters can be checked before the callback is called, compile with `USE_COMMAND_PARAMS=1`:
+```c
+{.pattern = "SYSTem:VERSion?", .callback = SCPI_SystemVersionQ, .params = SCPI_PARAMS_NONE},
+{.pattern = "OUTPut:VOLTage", .callback = SetVoltage, .params = SCPI_PARAMS(1, 2)}, /* or SCPI_PARAMS_EXACT(n), SCPI_PARAMS_MIN(n) */
+```
+
 **Supported parameter types**
 <table>
 <tr><th>Type<th>Example</tr>

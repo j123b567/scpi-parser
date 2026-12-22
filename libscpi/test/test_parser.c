@@ -2431,6 +2431,65 @@ static void testCommandSubtables(void) {
 }
 #endif /* USE_COMMAND_SUBTABLES */
 
+#if USE_COMMAND_PARAMS
+static scpi_result_t params_command(scpi_t * context) {
+    int32_t value;
+
+    SCPI_ResultInt32(context, 1);
+    while (SCPI_ParamInt32(context, &value, FALSE)) {
+    }
+    return SCPI_RES_OK;
+}
+
+static const scpi_command_t params_commands[] = {
+    {.pattern = "ANY?", .callback = params_command,},
+    {.pattern = "NONE?", .callback = params_command, .params = SCPI_PARAMS_NONE,},
+    {.pattern = "TWO?", .callback = params_command, .params = SCPI_PARAMS_EXACT(2),},
+    {.pattern = "MIN?", .callback = params_command, .params = SCPI_PARAMS_MIN(1),},
+    {.pattern = "RANGe?", .callback = params_command, .params = SCPI_PARAMS(1, 2),},
+    {.pattern = "WRONg?", .callback = params_command, .params = 2,},
+    {.pattern = "EMPTy", .params = SCPI_PARAMS_NONE,},
+    SCPI_CMD_LIST_END
+};
+
+static void testCommandParams(void) {
+    scpi_t context;
+    char buffer[64];
+    scpi_error_t queue[3];
+
+#define TEST_PARAMS(cmd, output, error) do {                    \
+    output_buffer_clear();                                      \
+    error_buffer_clear();                                       \
+    CU_ASSERT_EQUAL(SCPI_Input(&context, cmd "\n", strlen(cmd "\n")), (error) == 0); \
+    CU_ASSERT_STRING_EQUAL(output_buffer, output);              \
+    CU_ASSERT_EQUAL(err_buffer[0], error);                      \
+    CU_ASSERT_EQUAL(SCPI_ErrorCount(&context), (error) ? 1 : 0); \
+    SCPI_ErrorClear(&context);                                  \
+} while (0)
+
+    SCPI_Init(&context, params_commands, &scpi_interface, scpi_units_def,
+            "MA", "IN", NULL, "VER", buffer, sizeof (buffer), queue, 3);
+
+    TEST_PARAMS("ANY?", "1" SCPI_LINE_ENDING, 0);
+    TEST_PARAMS("ANY? 1,2,3", "1" SCPI_LINE_ENDING, 0);
+    TEST_PARAMS("NONE?", "1" SCPI_LINE_ENDING, 0);
+    TEST_PARAMS("NONE? 1", "", SCPI_ERROR_PARAMETER_NOT_ALLOWED);
+    TEST_PARAMS("TWO?", "", SCPI_ERROR_MISSING_PARAMETER);
+    TEST_PARAMS("TWO? 1", "", SCPI_ERROR_MISSING_PARAMETER);
+    TEST_PARAMS("TWO? 1,2", "1" SCPI_LINE_ENDING, 0);
+    TEST_PARAMS("TWO? 1,2,3", "", SCPI_ERROR_PARAMETER_NOT_ALLOWED);
+    TEST_PARAMS("MIN?", "", SCPI_ERROR_MISSING_PARAMETER);
+    TEST_PARAMS("MIN? 1,2,3,4,5", "1" SCPI_LINE_ENDING, 0);
+    TEST_PARAMS("RANG?", "", SCPI_ERROR_MISSING_PARAMETER);
+    TEST_PARAMS("RANG? 1,2", "1" SCPI_LINE_ENDING, 0);
+    TEST_PARAMS("RANG? 1,2,3", "", SCPI_ERROR_PARAMETER_NOT_ALLOWED);
+    TEST_PARAMS("WRON? 1,2", "", SCPI_ERROR_SYSTEM_ERROR);
+    TEST_PARAMS("EMPT", "", 0);
+    TEST_PARAMS("EMPT 1", "", SCPI_ERROR_PARAMETER_NOT_ALLOWED);
+    TEST_PARAMS("ANY?;NONE? 1;NONE?", "1;1" SCPI_LINE_ENDING, SCPI_ERROR_PARAMETER_NOT_ALLOWED);
+}
+#endif /* USE_COMMAND_PARAMS */
+
 static void testErrorQueueZeroSize(void) {
     scpi_t context;
     char buffer[16];
@@ -2687,6 +2746,9 @@ int main() {
             || (NULL == CU_add_test(pSuite, "SCPI_NumberToStr", testNumberToStr))
             || (NULL == CU_add_test(pSuite, "SCPI_ErrorQueue", testErrorQueue))
             || (NULL == CU_add_test(pSuite, "SCPI_ErrorPush ESR bits", testErrorEsrBits))
+#if USE_COMMAND_PARAMS
+            || (NULL == CU_add_test(pSuite, "Command params", testCommandParams))
+#endif
 #if USE_COMMAND_SUBTABLES
             || (NULL == CU_add_test(pSuite, "Command subtables", testCommandSubtables))
 #endif

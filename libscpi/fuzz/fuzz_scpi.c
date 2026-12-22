@@ -490,6 +490,9 @@ static const scpi_command_t fuzz_commands[] = {
     {.pattern = "ERRor:PUSH", .callback = ErrorPush,},
     {.pattern = "[:SOURce]:VOLTage[:LEVel][:IMMediate]", .callback = ParamGeneric,},
     {.pattern = "FAIL", .callback = Fail,},
+#if USE_COMMAND_PARAMS
+    {.pattern = "PARam:COUNt?", .callback = ParamGeneric, .params = SCPI_PARAMS(1, 2),},
+#endif
     {.pattern = "STUB", .callback = SCPI_Stub,},
     {.pattern = "STUB?", .callback = SCPI_StubQ,},
     {.pattern = "NULL:CALLback",},

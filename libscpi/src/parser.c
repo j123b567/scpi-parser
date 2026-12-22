@@ -117,6 +117,34 @@ static size_t writeNewLine(scpi_t * context) {
     }
 }
 
+#if USE_COMMAND_PARAMS
+
+/**
+ * Check number of parameters of the current command, push error if it is wrong
+ * @param context
+ * @return TRUE if the command can be executed
+ */
+static scpi_bool_t checkParams(scpi_t * context) {
+    uint16_t params = context->param_list.cmd->params;
+    int count = context->param_list.elements;
+    int max = params & 0xFF;
+
+    if (params == 0) {
+        return TRUE;
+    }
+    if (!(params & 0x8000)) {
+        SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
+    } else if (count < ((params >> 8) & 0x7F)) {
+        SCPI_ErrorPush(context, SCPI_ERROR_MISSING_PARAMETER);
+    } else if ((count > max) && (max != 0xFF)) {
+        SCPI_ErrorPush(context, SCPI_ERROR_PARAMETER_NOT_ALLOWED);
+    } else {
+        return TRUE;
+    }
+    return FALSE;
+}
+#endif /* USE_COMMAND_PARAMS */
+
 /**
  * Process command
  * @param context
@@ -131,6 +159,12 @@ static scpi_bool_t processCommand(scpi_t * context) {
     }
     context->input_count = 0;
     context->arbitrary_remaining = 0;
+
+#if USE_COMMAND_PARAMS
+    if (!checkParams(context)) {
+        return FALSE;
+    }
+#endif
 
     /* if callback exists - call command callback */
     if (cmd->callback != NULL) {

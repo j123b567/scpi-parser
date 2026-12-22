@@ -74,9 +74,9 @@ jobs:
         CFLAGS: -std=gnu99
       run: make clean all test
 
-    - name: gcc-command-subtables
+    - name: gcc-command-subtables-params
       env:
-        CFLAGS: -DUSE_COMMAND_SUBTABLES=1
+        CFLAGS: -DUSE_COMMAND_SUBTABLES=1 -DUSE_COMMAND_PARAMS=1
       run: make clean all test
 
     - name: gcc-custom-registers
@@ -102,7 +102,7 @@ jobs:
 
     - name: fuzz_command_tags
       env:
-        CPPFLAGS: -DUSE_COMMAND_TAGS=1 -DUSE_COMMAND_SUBTABLES=1 -DUSE_DEVICE_DEPENDENT_ERROR_INFORMATION=0
+        CPPFLAGS: -DUSE_COMMAND_TAGS=1 -DUSE_COMMAND_SUBTABLES=1 -DUSE_COMMAND_PARAMS=1 -DUSE_DEVICE_DEPENDENT_ERROR_INFORMATION=0
       run: make -C libscpi clean && make -C libscpi fuzz-run FUZZTIME=60
 
     - uses: actions/upload-artifact@v4

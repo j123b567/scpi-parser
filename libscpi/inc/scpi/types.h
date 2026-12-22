@@ -183,7 +183,12 @@ extern "C" {
 #else
 	#define SCPI_CMD_COMMANDS_END
 #endif
-	#define SCPI_CMD_LIST_END       {NULL, NULL SCPI_CMD_TAG_END SCPI_CMD_COMMANDS_END}
+#if USE_COMMAND_PARAMS
+	#define SCPI_CMD_PARAMS_END     , 0
+#else
+	#define SCPI_CMD_PARAMS_END
+#endif
+	#define SCPI_CMD_LIST_END       {NULL, NULL SCPI_CMD_TAG_END SCPI_CMD_COMMANDS_END SCPI_CMD_PARAMS_END}
 
 
     /* scpi interface */
@@ -462,7 +467,20 @@ extern "C" {
          * numbers of the command. */
         const scpi_command_t * commands;
 #endif /* USE_COMMAND_SUBTABLES */
+#if USE_COMMAND_PARAMS
+        /* SCPI_PARAMS_xxx, or 0 not to check the number of parameters */
+        uint16_t params;
+#endif /* USE_COMMAND_PARAMS */
     };
+
+#if USE_COMMAND_PARAMS
+/* The top bit makes "no parameters" differ from an omitted member. Up to 127
+ * required and 254 allowed parameters, max 255 is unlimited. */
+#define SCPI_PARAMS(min, max)   (0x8000 | ((min) << 8) | (max))
+#define SCPI_PARAMS_NONE        SCPI_PARAMS(0, 0)
+#define SCPI_PARAMS_EXACT(n)    SCPI_PARAMS(n, n)
+#define SCPI_PARAMS_MIN(n)      SCPI_PARAMS(n, 0xFF)
+#endif /* USE_COMMAND_PARAMS */
 
     struct _scpi_interface_t {
         scpi_error_callback_t error;
