@@ -10,7 +10,8 @@ Documentation is available at [http://j123b567.github.io/scpi-parser](http://j12
 Examples
 --------
 Library contains several [examples](https://github.com/j123b567/scpi-parser/tree/master/examples) of usage but please note, that this code is just for educational purpose and not production ready.
-Examples are from several contributors. `test-interactive`, `test-interactive-cxx`, `test-parser`, `test-tcp` and `test-tcp-srq` are compiled in CI. `test-LwIP-netconn`, `test-vxi11` and `test-CVI_w_GUI` are not, and the project file of `test-CVI_w_GUI` is outdated.
+Examples are from several contributors. `test-interactive`, `test-interactive-cxx`, `test-parser`, `test-tcp`, `test-tcp-srq` and `test-vxi11` are compiled in CI. `test-LwIP-netconn` and `test-CVI_w_GUI` are not, and the project file of `test-CVI_w_GUI` is outdated.
+`test-vxi11` is not part of the default build. It needs `rpcgen` and `libtirpc` (`rpcsvc-proto` and `libtirpc-dev` on Debian), build it by `make -C examples vxi11` after `make`. A running `rpcbind` is needed to start it.
 
 The core library itself is well tested by unit tests and integration tests, also with address and undefined behavior sanitizers, and by fuzzing. It tries to be SCPI-99 compliant as much as possible.
 

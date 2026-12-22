@@ -8,10 +8,13 @@ jobs:
     - uses: actions/checkout@v2
 
     - name: install_dependencies
-      run: sudo apt-get install libcunit1-dev clang
+      run: sudo apt-get install libcunit1-dev clang libtirpc-dev rpcsvc-proto
 
     - name: make
       run: make clean all test
+
+    - name: example-vxi11
+      run: make -C examples vxi11
 
     - name: clang_sanitize_address
       env:
