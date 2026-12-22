@@ -270,35 +270,35 @@ static scpi_result_t ParamArray(scpi_t * context) {
     if (sel < 0) {
         sel = 0;
     }
-    format = (scpi_array_format_t) ((sel / 6) % 3);
+    format = (scpi_array_format_t) ((sel / 6) % 4);
     switch (sel % 6) {
         case 0:
-            if (SCPI_ParamArrayInt32(context, i32, ARRAY_SIZE, &n, SCPI_FORMAT_ASCII, FALSE)) {
+            if (SCPI_ParamArrayInt32(context, i32, ARRAY_SIZE, &n, format, FALSE)) {
                 SCPI_ResultArrayInt32(context, i32, n, format);
             }
             break;
         case 1:
-            if (SCPI_ParamArrayUInt32(context, u32, ARRAY_SIZE, &n, SCPI_FORMAT_ASCII, FALSE)) {
+            if (SCPI_ParamArrayUInt32(context, u32, ARRAY_SIZE, &n, format, FALSE)) {
                 SCPI_ResultArrayUInt32(context, u32, n, format);
             }
             break;
         case 2:
-            if (SCPI_ParamArrayInt64(context, i64, ARRAY_SIZE, &n, SCPI_FORMAT_ASCII, FALSE)) {
+            if (SCPI_ParamArrayInt64(context, i64, ARRAY_SIZE, &n, format, FALSE)) {
                 SCPI_ResultArrayInt64(context, i64, n, format);
             }
             break;
         case 3:
-            if (SCPI_ParamArrayUInt64(context, u64, ARRAY_SIZE, &n, SCPI_FORMAT_ASCII, FALSE)) {
+            if (SCPI_ParamArrayUInt64(context, u64, ARRAY_SIZE, &n, format, FALSE)) {
                 SCPI_ResultArrayUInt64(context, u64, n, format);
             }
             break;
         case 4:
-            if (SCPI_ParamArrayFloat(context, f, ARRAY_SIZE, &n, SCPI_FORMAT_ASCII, FALSE)) {
+            if (SCPI_ParamArrayFloat(context, f, ARRAY_SIZE, &n, format, FALSE)) {
                 SCPI_ResultArrayFloat(context, f, n, format);
             }
             break;
         default:
-            if (SCPI_ParamArrayDouble(context, d, ARRAY_SIZE, &n, SCPI_FORMAT_ASCII, FALSE)) {
+            if (SCPI_ParamArrayDouble(context, d, ARRAY_SIZE, &n, format, FALSE)) {
                 SCPI_ResultArrayDouble(context, d, n, format);
             }
             break;
@@ -459,6 +459,10 @@ static const scpi_command_t fuzz_commands[] = {
     {.pattern = "STATus:QUEStionable:ENABle", .callback = SCPI_StatusQuestionableEnable,},
     {.pattern = "STATus:QUEStionable:ENABle?", .callback = SCPI_StatusQuestionableEnableQ,},
     {.pattern = "STATus:PRESet", .callback = SCPI_StatusPreset,},
+    {.pattern = "FORMat[:DATA]", .callback = SCPI_FormatData,},
+    {.pattern = "FORMat[:DATA]?", .callback = SCPI_FormatDataQ,},
+    {.pattern = "FORMat:BORDer", .callback = SCPI_FormatBorder,},
+    {.pattern = "FORMat:BORDer?", .callback = SCPI_FormatBorderQ,},
     {.pattern = "PARam:INT[32]", .callback = ParamInt32,},
     {.pattern = "PARam:UINT[32]", .callback = ParamUInt32,},
     {.pattern = "PARam:INT64", .callback = ParamInt64,},

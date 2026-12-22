@@ -160,16 +160,29 @@ size_t SCPI_UInt64ToStrBase(uint64_t val, char * str, size_t len, int8_t base) {
     return UInt64ToStrBaseSign(val, str, len, base, FALSE);
 }
 
+#if USE_IEEE754_NUMBERS
+/* IEEE 754-2008 5.12.1 */
+#define NAN_STR "NAN"
+#define INFINITY_STR "INF"
+#define NINFINITY_STR "-INF"
+#define INFINITY_LIMIT INFINITY
+#else
 /* SCPI-99 7.2.1.4, 7.2.1.5 */
+#define NAN_STR SCPI_STD_NAN_STR
+#define INFINITY_STR SCPI_STD_INFINITY_STR
+#define NINFINITY_STR SCPI_STD_NINFINITY_STR
+#define INFINITY_LIMIT SCPI_STD_INFINITY
+#endif
+
 static scpi_bool_t outOfRangeToStr(double val, char * str, size_t len) {
     const char * text;
 
     if (SCPIDEFINE_isnan(val)) {
-        text = SCPI_STD_NAN_STR;
-    } else if (val >= SCPI_STD_INFINITY) {
-        text = SCPI_STD_INFINITY_STR;
-    } else if (val <= -SCPI_STD_INFINITY) {
-        text = SCPI_STD_NINFINITY_STR;
+        text = NAN_STR;
+    } else if (val >= INFINITY_LIMIT) {
+        text = INFINITY_STR;
+    } else if (val <= -INFINITY_LIMIT) {
+        text = NINFINITY_STR;
     } else {
         return FALSE;
     }
@@ -184,6 +197,7 @@ static scpi_bool_t outOfRangeToStr(double val, char * str, size_t len) {
 /**
  * Converts float (32 bit) value to string, limited to SCPI range
  * (NaN as 9.91E+37, values beyond +/-9.9E+37 as +/-9.9E+37)
+ * or full IEEE 754 range (NAN, INF, -INF) if USE_IEEE754_NUMBERS is 1
  * @param val   float value
  * @param str   converted textual representation
  * @param len   string buffer length
@@ -199,6 +213,7 @@ size_t SCPI_FloatToStr(float val, char * str, size_t len) {
 /**
  * Converts double (64 bit) value to string, limited to SCPI range
  * (NaN as 9.91E+37, values beyond +/-9.9E+37 as +/-9.9E+37)
+ * or full IEEE 754 range (NAN, INF, -INF) if USE_IEEE754_NUMBERS is 1
  * @param val   double value
  * @param str   converted textual representation
  * @param len   string buffer length
@@ -207,6 +222,32 @@ size_t SCPI_FloatToStr(float val, char * str, size_t len) {
 size_t SCPI_DoubleToStr(double val, char * str, size_t len) {
     if (!outOfRangeToStr(val, str, len)) {
         SCPIDEFINE_doubleToStr(val, str, len);
+    }
+    return strlen(str);
+}
+
+/**
+ * Converts double (64 bit) value to string with selected number of significant
+ * digits, limited to SCPI range as SCPI_DoubleToStr
+ * @param val   double value
+ * @param str   converted textual representation
+ * @param len   string buffer length
+ * @param digits    number of significant digits, at least 1, limited to the
+ *                  maximum of the conversion function
+ * @return number of bytes written to str (without '\0')
+ */
+size_t doubleToStrN(double val, char * str, size_t len, unsigned int digits) {
+    if (digits > 17) {
+        digits = 17;
+    }
+#if !USE_IEEE754_NUMBERS
+    /* 1E+38 is out of range */
+    if (digits < 2 && fabs(val) >= 9.5e37) {
+        digits = 2;
+    }
+#endif
+    if (!outOfRangeToStr(val, str, len)) {
+        SCPIDEFINE_doubleToStrN(val, str, len, digits);
     }
     return strlen(str);
 }

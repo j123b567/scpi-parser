@@ -497,6 +497,36 @@ extern "C" {
     };
     typedef enum _scpi_output_state_t scpi_output_state_t;
 
+    enum _scpi_array_format_t {
+        SCPI_FORMAT_ASCII = 0,
+        SCPI_FORMAT_NORMAL = 1,
+        SCPI_FORMAT_SWAPPED = 2,
+        SCPI_FORMAT_BIGENDIAN = SCPI_FORMAT_NORMAL,
+        SCPI_FORMAT_LITTLEENDIAN = SCPI_FORMAT_SWAPPED,
+        /* selected by FORMat[:DATA] and FORMat:BORDer */
+        SCPI_FORMAT_SELECTED = 3
+    };
+    typedef enum _scpi_array_format_t scpi_array_format_t;
+
+    /* types of FORMat[:DATA] */
+    enum _scpi_data_type_t {
+        SCPI_DATA_ASCII = 0,
+        SCPI_DATA_INTEGER,
+        SCPI_DATA_UINTEGER,
+        SCPI_DATA_REAL,
+        SCPI_DATA_HEXADECIMAL,
+        SCPI_DATA_OCTAL,
+        SCPI_DATA_BINARY
+    };
+    typedef enum _scpi_data_type_t scpi_data_type_t;
+
+    struct _scpi_data_format_t {
+        scpi_data_type_t type;
+        uint8_t length;
+        scpi_array_format_t border;
+    };
+    typedef struct _scpi_data_format_t scpi_data_format_t;
+
     struct _scpi_t {
         const scpi_command_t * cmdlist;
         scpi_buffer_t buffer;
@@ -514,20 +544,12 @@ extern "C" {
         void * user_context;
         const char * idn[4];
         size_t arbitrary_remaining;
+        scpi_data_format_t data_format;
         scpi_scanner_t scanner;
         scpi_scan_unit_t scan_unit;
         scpi_input_action_t input_action;
         size_t input_path;
     };
-
-    enum _scpi_array_format_t {
-        SCPI_FORMAT_ASCII = 0,
-        SCPI_FORMAT_NORMAL = 1,
-        SCPI_FORMAT_SWAPPED = 2,
-        SCPI_FORMAT_BIGENDIAN = SCPI_FORMAT_NORMAL,
-        SCPI_FORMAT_LITTLEENDIAN = SCPI_FORMAT_SWAPPED,
-    };
-    typedef enum _scpi_array_format_t scpi_array_format_t;
 
 #ifdef  __cplusplus
 }

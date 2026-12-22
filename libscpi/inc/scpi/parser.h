@@ -76,6 +76,8 @@ extern "C" {
     size_t SCPI_ResultInt64(scpi_t * context, int64_t val);
     size_t SCPI_ResultFloat(scpi_t * context, float val);
     size_t SCPI_ResultDouble(scpi_t * context, double val);
+    size_t SCPI_ResultFloatN(scpi_t * context, float val, uint8_t digits);
+    size_t SCPI_ResultDoubleN(scpi_t * context, double val, uint8_t digits);
     size_t SCPI_ResultText(scpi_t * context, const char * data);
     size_t SCPI_ResultError(scpi_t * context, scpi_error_t * error);
     size_t SCPI_ResultArbitraryBlock(scpi_t * context, const void * data, size_t len);

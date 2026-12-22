@@ -107,6 +107,20 @@ The number of parameters can be checked before the callback is called, compile w
 <tr><td>Character data<td><code>MINimum</code>, <code>DEFault</code>, <code>INFinity</code></tr>
 </table>
 
+Arrays are read by `SCPI_ParamArrayXXX` from a list of values, or from one arbitrary block if the format is `SCPI_FORMAT_NORMAL` (big endian) or `SCPI_FORMAT_SWAPPED`, as they are written by `SCPI_ResultArrayXXX`.
+
+The format can be also selected by a client. Add the commands of the FORMat subsystem and use `SCPI_FORMAT_SELECTED` as the format of `SCPI_ResultArrayXXX` and `SCPI_ParamArrayXXX`. Numbers are converted between the type of the array and the selected type. Results out of range of the selected integer type are limited to the nearest value, for `REAL` they are infinity. Parameters out of range give error -222. Negative numbers are written in two's complement by `HEXadecimal`, `OCTal` and `BINary`. `*RST` selects `ASCii`.
+```c
+{.pattern = "FORMat[:DATA]", .callback = SCPI_FormatData}, /* ASCii, INTeger, UINTeger, REAL, HEXadecimal, OCTal, BINary */
+{.pattern = "FORMat[:DATA]?", .callback = SCPI_FormatDataQ},
+{.pattern = "FORMat:BORDer", .callback = SCPI_FormatBorder}, /* NORMal, SWAPped */
+{.pattern = "FORMat:BORDer?", .callback = SCPI_FormatBorderQ},
+```
+
+Results of `SCPI_ResultFloat` and `SCPI_ResultDouble` have 6 and 15 significant digits. Use `SCPI_ResultFloatN` and `SCPI_ResultDoubleN` to select the number of digits.
+
+Numbers are limited to ±9.9E+37 by SCPI-99, infinity is `9.9E+37` and NaN is `9.91E+37`. Compile with `USE_IEEE754_NUMBERS=1` for the full range of IEEE 754. Infinity and NaN are then written as `INF`, `-INF` and `NAN`, `SCPI_ParamFloat` and `SCPI_ParamDouble` accept `INFinity`, `NINFinity` and `NAN`, and `SCPI_ResultFloat` and `SCPI_ResultDouble` write 9 and 17 digits, so no precision is lost.
+
 The accepted syntax is described in [doc/scpi.abnf](doc/scpi.abnf).
 
 **Input processing**

@@ -43,6 +43,7 @@
 #include "scpi/error.h"
 #include "scpi/constants.h"
 #include "scpi/minimal.h"
+#include "scpi/format.h"
 #include "scpi/units.h"
 #include "scpi/utils.h"
 #include "scpi/expression.h"

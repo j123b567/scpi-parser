@@ -337,6 +337,7 @@ void SCPI_Init(scpi_t * context,
     context->buffer.data = input_buffer;
     context->buffer.length = input_buffer_length;
     context->buffer.position = 0;
+    formatReset(context);
     SCPI_ErrorInit(context, error_queue_data, error_queue_size);
 }
 
@@ -672,6 +673,12 @@ size_t SCPI_ResultUInt64Base(scpi_t * context, uint64_t val, int8_t base) {
     return resultUInt64BaseSign(context, val, base, FALSE);
 }
 
+static size_t resultDoubleN(scpi_t * context, double val, uint8_t digits) {
+    char buffer[32];
+    size_t len = doubleToStrN(val, buffer, sizeof (buffer), digits);
+    return SCPI_ResultCharacters(context, buffer, len);
+}
+
 /**
  * Write float (32 bit) value to the result
  * @param context
@@ -694,6 +701,30 @@ size_t SCPI_ResultDouble(scpi_t * context, double val) {
     char buffer[32];
     size_t len = SCPI_DoubleToStr(val, buffer, sizeof (buffer));
     return SCPI_ResultCharacters(context, buffer, len);
+}
+
+/**
+ * Write float (32bit) value with selected number of significant digits to the result
+ * @param context
+ * @param val
+ * @param digits - 1 to 17, or 0 for the same result as SCPI_ResultFloat;
+ *                 custom SCPI_dtostre is limited to 15 digits
+ * @return
+ */
+size_t SCPI_ResultFloatN(scpi_t * context, float val, uint8_t digits) {
+    return digits ? resultDoubleN(context, val, digits) : SCPI_ResultFloat(context, val);
+}
+
+/**
+ * Write double (64bit) value with selected number of significant digits to the result
+ * @param context
+ * @param val
+ * @param digits - 1 to 17, or 0 for the same result as SCPI_ResultDouble;
+ *                 custom SCPI_dtostre is limited to 15 digits
+ * @return
+ */
+size_t SCPI_ResultDoubleN(scpi_t * context, double val, uint8_t digits) {
+    return digits ? resultDoubleN(context, val, digits) : SCPI_ResultDouble(context, val);
 }
 
 /**
@@ -957,7 +988,7 @@ scpi_bool_t SCPI_ParamIsNumber(scpi_parameter_t * parameter, scpi_bool_t suffixA
 }
 
 /* IEEE 488.2 7.7.2.4.1 */
-static scpi_bool_t ParamToDecimal(scpi_t * context, scpi_parameter_t * parameter, scpi_decimal_t * decimal) {
+scpi_bool_t paramToDecimal(scpi_t * context, const scpi_parameter_t * parameter, scpi_decimal_t * decimal) {
     if (strToDecimal(parameter->ptr, parameter->len, decimal) == 0) {
         return FALSE;
     }
@@ -994,7 +1025,7 @@ static scpi_bool_t ParamDecimalToUInt64(scpi_t * context, scpi_parameter_t * par
     scpi_decimal_t decimal;
     uint64_t magnitude;
 
-    if (!ParamToDecimal(context, parameter, &decimal)) {
+    if (!paramToDecimal(context, parameter, &decimal)) {
         return FALSE;
     }
     if (!decimalToUInt64(&decimal, &magnitude) || magnitude > (decimal.negative ? max_negative : max_positive)) {
@@ -1111,6 +1142,34 @@ scpi_bool_t SCPI_ParamToUInt64(scpi_t * context, scpi_parameter_t * parameter, u
 }
 
 /**
+ * Convert INFinity, NINFinity and NAN to double
+ * @param parameter
+ * @param value result
+ * @return TRUE if succesful, always FALSE if USE_IEEE754_NUMBERS is 0
+ */
+static scpi_bool_t specialToDouble(const scpi_parameter_t * parameter, double * value) {
+#if USE_IEEE754_NUMBERS
+    if (parameter->type != SCPI_TOKEN_PROGRAM_MNEMONIC) {
+        return FALSE;
+    }
+    if (matchPattern("INFinity", parameter->ptr, parameter->len, NULL) == MATCH_OK) {
+        *value = INFINITY;
+    } else if (matchPattern("NINFinity", parameter->ptr, parameter->len, NULL) == MATCH_OK) {
+        *value = -INFINITY;
+    } else if (matchPattern("NAN", parameter->ptr, parameter->len, NULL) == MATCH_OK) {
+        *value = NAN;
+    } else {
+        return FALSE;
+    }
+    return TRUE;
+#else
+    (void) parameter;
+    (void) value;
+    return FALSE;
+#endif
+}
+
+/**
  * Convert parameter to float (32 bit)
  * @param context
  * @param parameter
@@ -1121,6 +1180,7 @@ scpi_bool_t SCPI_ParamToFloat(scpi_t * context, scpi_parameter_t * parameter, fl
     scpi_bool_t result;
     uint32_t valint;
     float val;
+    double special;
     scpi_decimal_t decimal;
 
     if (!value) {
@@ -1139,12 +1199,12 @@ scpi_bool_t SCPI_ParamToFloat(scpi_t * context, scpi_parameter_t * parameter, fl
             break;
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
-            result = ParamToDecimal(context, parameter, &decimal);
+            result = paramToDecimal(context, parameter, &decimal);
             if (result) {
                 val = doubleToFloat(decimalToDouble(&decimal));
             }
             /* SCPI-99 7.2 */
-            if (result && (val > (float) SCPI_STD_INFINITY || val < -(float) SCPI_STD_INFINITY)) {
+            if (result && (val > MAX_FLOAT_VALUE || val < -MAX_FLOAT_VALUE)) {
                 SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
                 result = FALSE;
             }
@@ -1153,7 +1213,10 @@ scpi_bool_t SCPI_ParamToFloat(scpi_t * context, scpi_parameter_t * parameter, fl
             }
             break;
         default:
-            result = FALSE;
+            result = specialToDouble(parameter, &special);
+            if (result) {
+                *value = (float) special;
+            }
     }
     return result;
 }
@@ -1187,12 +1250,12 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
             break;
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
-            result = ParamToDecimal(context, parameter, &decimal);
+            result = paramToDecimal(context, parameter, &decimal);
             if (result) {
                 val = decimalToDouble(&decimal);
             }
             /* SCPI-99 7.2 */
-            if (result && (val > SCPI_STD_INFINITY || val < -SCPI_STD_INFINITY)) {
+            if (result && (val > MAX_DOUBLE_VALUE || val < -MAX_DOUBLE_VALUE)) {
                 SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
                 result = FALSE;
             }
@@ -1201,7 +1264,7 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
             }
             break;
         default:
-            result = FALSE;
+            result = specialToDouble(parameter, value);
     }
     return result;
 }
@@ -1212,9 +1275,12 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
  * @param value - checked not to be NULL before the parameter is read
  * @param param
  * @param mandatory
+ * @param floating - accept also numbers of specialToDouble
  * @return
  */
-static scpi_bool_t ParamNumeric(scpi_t * context, const void * value, scpi_parameter_t * param, scpi_bool_t mandatory) {
+static scpi_bool_t ParamNumeric(scpi_t * context, const void * value, scpi_parameter_t * param, scpi_bool_t mandatory, scpi_bool_t floating) {
+    double special;
+
     if (!value) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
         return FALSE;
@@ -1222,7 +1288,7 @@ static scpi_bool_t ParamNumeric(scpi_t * context, const void * value, scpi_param
     if (!SCPI_Parameter(context, param, mandatory)) {
         return FALSE;
     }
-    if (!SCPI_ParamIsNumber(param, FALSE)) {
+    if (!SCPI_ParamIsNumber(param, FALSE) && !(floating && specialToDouble(param, &special))) {
         SCPI_ErrorPush(context, SCPI_ParamIsNumber(param, TRUE) ? SCPI_ERROR_SUFFIX_NOT_ALLOWED : SCPI_ERROR_DATA_TYPE_ERROR);
         return FALSE;
     }
@@ -1239,7 +1305,7 @@ static scpi_bool_t ParamNumeric(scpi_t * context, const void * value, scpi_param
 scpi_bool_t SCPI_ParamFloat(scpi_t * context, float * value, scpi_bool_t mandatory) {
     scpi_parameter_t param;
 
-    return ParamNumeric(context, value, &param, mandatory)
+    return ParamNumeric(context, value, &param, mandatory, TRUE)
             && SCPI_ParamToFloat(context, &param, value);
 }
 
@@ -1253,7 +1319,7 @@ scpi_bool_t SCPI_ParamFloat(scpi_t * context, float * value, scpi_bool_t mandato
 scpi_bool_t SCPI_ParamDouble(scpi_t * context, double * value, scpi_bool_t mandatory) {
     scpi_parameter_t param;
 
-    return ParamNumeric(context, value, &param, mandatory)
+    return ParamNumeric(context, value, &param, mandatory, TRUE)
             && SCPI_ParamToDouble(context, &param, value);
 }
 
@@ -1268,7 +1334,7 @@ scpi_bool_t SCPI_ParamDouble(scpi_t * context, double * value, scpi_bool_t manda
 static scpi_bool_t ParamSignUInt32(scpi_t * context, uint32_t * value, scpi_bool_t mandatory, scpi_bool_t sign) {
     scpi_parameter_t param;
 
-    return ParamNumeric(context, value, &param, mandatory)
+    return ParamNumeric(context, value, &param, mandatory, FALSE)
             && ParamSignToUInt32(context, &param, value, sign);
 }
 
@@ -1283,7 +1349,7 @@ static scpi_bool_t ParamSignUInt32(scpi_t * context, uint32_t * value, scpi_bool
 static scpi_bool_t ParamSignUInt64(scpi_t * context, uint64_t * value, scpi_bool_t mandatory, scpi_bool_t sign) {
     scpi_parameter_t param;
 
-    return ParamNumeric(context, value, &param, mandatory)
+    return ParamNumeric(context, value, &param, mandatory, FALSE)
             && ParamSignToUInt64(context, &param, value, sign);
 }
 
@@ -1545,7 +1611,7 @@ scpi_bool_t SCPI_ParamBool(scpi_t * context, scpi_bool_t * value, scpi_bool_t ma
 
     if (result) {
         if (param.type == SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA) {
-            if (!ParamToDecimal(context, &param, &decimal)) {
+            if (!paramToDecimal(context, &param, &decimal)) {
                 return FALSE;
             }
             *value = (!decimalToUInt64(&decimal, &magnitude) || magnitude != 0) ? TRUE : FALSE;
@@ -1662,7 +1728,7 @@ scpi_bool_t SCPI_ParamErrorOccurred(scpi_t * context) {
  * @param format
  * @return
  */
-static size_t produceResultArrayBinary(scpi_t * context, const void * array, size_t count, size_t item_size, scpi_array_format_t format) {
+size_t produceResultArrayBinary(scpi_t * context, const void * array, size_t count, size_t item_size, scpi_array_format_t format) {
 
     if (SCPI_GetNativeFormat() == format) {
         switch (item_size) {
@@ -1719,9 +1785,11 @@ static size_t produceResultArrayBinary(scpi_t * context, const void * array, siz
 }
 
 
-#define RESULT_ARRAY(func) do {\
+#define RESULT_ARRAY(func, type) do {\
     size_t result = 0;\
-    if (format == SCPI_FORMAT_ASCII) {\
+    if (format == SCPI_FORMAT_SELECTED) {\
+        result = resultArraySelected(context, array, count, type, sizeof(*array));\
+    } else if (format == SCPI_FORMAT_ASCII) {\
         size_t i;\
         for (i = 0; i < count; i++) {\
             result += func(context, array[i]);\
@@ -1741,7 +1809,7 @@ static size_t produceResultArrayBinary(scpi_t * context, const void * array, siz
  * @return
  */
 size_t SCPI_ResultArrayInt8(scpi_t * context, const int8_t * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultInt8);
+    RESULT_ARRAY(SCPI_ResultInt8, SCPI_DATA_INTEGER);
 }
 
 /**
@@ -1753,7 +1821,7 @@ size_t SCPI_ResultArrayInt8(scpi_t * context, const int8_t * array, size_t count
  * @return
  */
 size_t SCPI_ResultArrayUInt8(scpi_t * context, const uint8_t * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultUInt8);
+    RESULT_ARRAY(SCPI_ResultUInt8, SCPI_DATA_UINTEGER);
 }
 
 /**
@@ -1765,7 +1833,7 @@ size_t SCPI_ResultArrayUInt8(scpi_t * context, const uint8_t * array, size_t cou
  * @return
  */
 size_t SCPI_ResultArrayInt16(scpi_t * context, const int16_t * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultInt16);
+    RESULT_ARRAY(SCPI_ResultInt16, SCPI_DATA_INTEGER);
 }
 
 /**
@@ -1777,7 +1845,7 @@ size_t SCPI_ResultArrayInt16(scpi_t * context, const int16_t * array, size_t cou
  * @return
  */
 size_t SCPI_ResultArrayUInt16(scpi_t * context, const uint16_t * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultUInt16);
+    RESULT_ARRAY(SCPI_ResultUInt16, SCPI_DATA_UINTEGER);
 }
 
 /**
@@ -1789,7 +1857,7 @@ size_t SCPI_ResultArrayUInt16(scpi_t * context, const uint16_t * array, size_t c
  * @return
  */
 size_t SCPI_ResultArrayInt32(scpi_t * context, const int32_t * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultInt32);
+    RESULT_ARRAY(SCPI_ResultInt32, SCPI_DATA_INTEGER);
 }
 
 /**
@@ -1801,7 +1869,7 @@ size_t SCPI_ResultArrayInt32(scpi_t * context, const int32_t * array, size_t cou
  * @return
  */
 size_t SCPI_ResultArrayUInt32(scpi_t * context, const uint32_t * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultUInt32);
+    RESULT_ARRAY(SCPI_ResultUInt32, SCPI_DATA_UINTEGER);
 }
 
 /**
@@ -1813,7 +1881,7 @@ size_t SCPI_ResultArrayUInt32(scpi_t * context, const uint32_t * array, size_t c
  * @return
  */
 size_t SCPI_ResultArrayInt64(scpi_t * context, const int64_t * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultInt64);
+    RESULT_ARRAY(SCPI_ResultInt64, SCPI_DATA_INTEGER);
 }
 
 /**
@@ -1825,7 +1893,7 @@ size_t SCPI_ResultArrayInt64(scpi_t * context, const int64_t * array, size_t cou
  * @return
  */
 size_t SCPI_ResultArrayUInt64(scpi_t * context, const uint64_t * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultUInt64);
+    RESULT_ARRAY(SCPI_ResultUInt64, SCPI_DATA_UINTEGER);
 }
 
 /**
@@ -1837,7 +1905,7 @@ size_t SCPI_ResultArrayUInt64(scpi_t * context, const uint64_t * array, size_t c
  * @return
  */
 size_t SCPI_ResultArrayFloat(scpi_t * context, const float * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultFloat);
+    RESULT_ARRAY(SCPI_ResultFloat, SCPI_DATA_REAL);
 }
 
 /**
@@ -1849,17 +1917,96 @@ size_t SCPI_ResultArrayFloat(scpi_t * context, const float * array, size_t count
  * @return
  */
 size_t SCPI_ResultArrayDouble(scpi_t * context, const double * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultDouble);
+    RESULT_ARRAY(SCPI_ResultDouble, SCPI_DATA_REAL);
+}
+
+/**
+ * Detect if the next parameter is arbitrary block, the parameter is not consumed
+ * @param context
+ * @return
+ */
+static scpi_bool_t nextIsArbitraryBlock(scpi_t * context) {
+    const scpi_scanner_t scanner = context->param_list.scanner;
+    const int_fast16_t input_count = context->input_count;
+    scpi_parameter_t param;
+    scpi_bool_t result;
+
+    result = SCPI_Parameter(context, &param, FALSE) && (param.type == SCPI_TOKEN_ARBITRARY_BLOCK_PROGRAM_DATA);
+    context->param_list.scanner = scanner;
+    context->input_count = input_count;
+    return result;
+}
+
+/**
+ * Read array from arbitrary block and swap bytes if needed (native endiannes != required endiannes)
+ * @param context
+ * @param data - array to fill
+ * @param i_count - number of elements of data
+ * @param type - SCPI_DATA_INTEGER, SCPI_DATA_UINTEGER or SCPI_DATA_REAL
+ * @param item_size - 1, 2, 4 or 8
+ * @param o_count - real number of filled elements
+ * @param format
+ * @return TRUE on success
+ */
+static scpi_bool_t paramArrayBinary(scpi_t * context, void * data, size_t i_count, scpi_data_type_t type, size_t item_size, size_t * o_count, scpi_array_format_t format) {
+    scpi_data_type_t block_type = type;
+    size_t block_size = item_size;
+    size_t swap;
+    char native[8];
+    const char * block;
+    size_t len;
+    size_t i;
+    size_t k;
+
+    *o_count = 0;
+    if (format == SCPI_FORMAT_SELECTED) {
+        block_type = context->data_format.type;
+        block_size = context->data_format.length / 8;
+        format = context->data_format.border;
+    }
+    if (!isBlockType(block_type)) {
+        SCPI_ErrorPush(context, SCPI_ERROR_DATA_TYPE_ERROR);
+        return FALSE;
+    }
+    if (!SCPI_ParamArbitraryBlock(context, &block, &len, TRUE)) {
+        return FALSE;
+    }
+    if (len % block_size != 0) {
+        SCPI_ErrorPush(context, SCPI_ERROR_INVALID_BLOCK_DATA);
+        return FALSE;
+    }
+    if (len / block_size > i_count) {
+        SCPI_ErrorPush(context, SCPI_ERROR_TOO_MUCH_DATA);
+        return FALSE;
+    }
+    swap = (SCPI_GetNativeFormat() == format) ? 0 : block_size - 1;
+    for (i = 0; i < len / block_size; i++) {
+        for (k = 0; k < block_size; k++) {
+            native[k] = block[i * block_size + (k ^ swap)];
+        }
+        if (!convertNumber(native, block_type, block_size, (char *) data + i * item_size, type, item_size)) {
+            SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
+            return FALSE;
+        }
+    }
+    *o_count = len / block_size;
+    return TRUE;
 }
 
 /*
  * Template macro to generate all SCPI_ParamArrayXYZ function
+ * SCPI-99 Vol. 2 9.2: ASCII data are always valid
  */
-#define PARAM_ARRAY_TEMPLATE(func) do{\
-    if (format != SCPI_FORMAT_ASCII) return FALSE;\
+#define PARAM_ARRAY_TEMPLATE(func, type) do{\
+    if ((format != SCPI_FORMAT_ASCII) && nextIsArbitraryBlock(context)) {\
+        return paramArrayBinary(context, data, i_count, type, sizeof (*data), o_count, format);\
+    }\
     for (*o_count = 0; *o_count < i_count; (*o_count)++) {\
-        if (!func(context, &data[*o_count], mandatory)) {\
+        if (!mandatory && (context->input_count >= context->param_list.elements)) {\
             break;\
+        }\
+        if (!func(context, &data[*o_count], mandatory)) {\
+            return FALSE;\
         }\
         mandatory = FALSE;\
     }\
@@ -1867,79 +2014,85 @@ size_t SCPI_ResultArrayDouble(scpi_t * context, const double * array, size_t cou
 }while(0)
 
 /**
- * Read list of values up to i_count
+ * Read list of values up to i_count, or one arbitrary block if format is binary
  * @param context
  * @param data - array to fill
  * @param i_count - number of elements of data
  * @param o_count - real number of filled elements
+ * @param format - format of arbitrary block, a list of values is accepted in any format
  * @param mandatory
  * @return TRUE on success
  */
 scpi_bool_t SCPI_ParamArrayInt32(scpi_t * context, int32_t *data, size_t i_count, size_t *o_count, scpi_array_format_t format, scpi_bool_t mandatory) {
-    PARAM_ARRAY_TEMPLATE(SCPI_ParamInt32);
+    PARAM_ARRAY_TEMPLATE(SCPI_ParamInt32, SCPI_DATA_INTEGER);
 }
 
 /**
- * Read list of values up to i_count
+ * Read list of values up to i_count, or one arbitrary block if format is binary
  * @param context
  * @param data - array to fill
  * @param i_count - number of elements of data
  * @param o_count - real number of filled elements
+ * @param format - format of arbitrary block, a list of values is accepted in any format
  * @param mandatory
  * @return TRUE on success
  */
 scpi_bool_t SCPI_ParamArrayUInt32(scpi_t * context, uint32_t *data, size_t i_count, size_t *o_count, scpi_array_format_t format, scpi_bool_t mandatory) {
-    PARAM_ARRAY_TEMPLATE(SCPI_ParamUInt32);
+    PARAM_ARRAY_TEMPLATE(SCPI_ParamUInt32, SCPI_DATA_UINTEGER);
 }
 
 /**
- * Read list of values up to i_count
+ * Read list of values up to i_count, or one arbitrary block if format is binary
  * @param context
  * @param data - array to fill
  * @param i_count - number of elements of data
  * @param o_count - real number of filled elements
+ * @param format - format of arbitrary block, a list of values is accepted in any format
  * @param mandatory
  * @return TRUE on success
  */
 scpi_bool_t SCPI_ParamArrayInt64(scpi_t * context, int64_t *data, size_t i_count, size_t *o_count, scpi_array_format_t format, scpi_bool_t mandatory) {
-    PARAM_ARRAY_TEMPLATE(SCPI_ParamInt64);
+    PARAM_ARRAY_TEMPLATE(SCPI_ParamInt64, SCPI_DATA_INTEGER);
 }
 
 /**
- * Read list of values up to i_count
+ * Read list of values up to i_count, or one arbitrary block if format is binary
  * @param context
  * @param data - array to fill
  * @param i_count - number of elements of data
  * @param o_count - real number of filled elements
+ * @param format - format of arbitrary block, a list of values is accepted in any format
  * @param mandatory
  * @return TRUE on success
  */
 scpi_bool_t SCPI_ParamArrayUInt64(scpi_t * context, uint64_t *data, size_t i_count, size_t *o_count, scpi_array_format_t format, scpi_bool_t mandatory) {
-    PARAM_ARRAY_TEMPLATE(SCPI_ParamUInt64);
+    PARAM_ARRAY_TEMPLATE(SCPI_ParamUInt64, SCPI_DATA_UINTEGER);
 }
 
 /**
- * Read list of values up to i_count
+ * Read list of values up to i_count, or one arbitrary block if format is binary
  * @param context
  * @param data - array to fill
  * @param i_count - number of elements of data
  * @param o_count - real number of filled elements
+ * @param format - format of arbitrary block, a list of values is accepted in any format
  * @param mandatory
  * @return TRUE on success
  */
 scpi_bool_t SCPI_ParamArrayFloat(scpi_t * context, float *data, size_t i_count, size_t *o_count, scpi_array_format_t format, scpi_bool_t mandatory) {
-    PARAM_ARRAY_TEMPLATE(SCPI_ParamFloat);
+    PARAM_ARRAY_TEMPLATE(SCPI_ParamFloat, SCPI_DATA_REAL);
 }
 
 /**
- * Read list of values up to i_count
+ * Read list of values up to i_count, or one arbitrary block if format is binary
  * @param context
  * @param data - array to fill
  * @param i_count - number of elements of data
  * @param o_count - real number of filled elements
+ * @param format - format of arbitrary block, a list of values is accepted in any format
  * @param mandatory
  * @return TRUE on success
  */
 scpi_bool_t SCPI_ParamArrayDouble(scpi_t * context, double *data, size_t i_count, size_t *o_count, scpi_array_format_t format, scpi_bool_t mandatory) {
-    PARAM_ARRAY_TEMPLATE(SCPI_ParamDouble);
+    PARAM_ARRAY_TEMPLATE(SCPI_ParamDouble, SCPI_DATA_REAL);
 }

@@ -79,6 +79,16 @@ jobs:
         CFLAGS: -DUSE_COMMAND_SUBTABLES=1 -DUSE_COMMAND_PARAMS=1
       run: make clean all test
 
+    - name: gcc-ieee754-numbers
+      env:
+        CFLAGS: -DUSE_IEEE754_NUMBERS=1
+      run: make clean all test
+
+    - name: gcc-custom-dtostre
+      env:
+        CFLAGS: -DUSE_CUSTOM_DTOSTRE=1
+      run: make clean all test
+
     - name: gcc-custom-registers
       env:
         CFLAGS: -DSCPI_USER_CONFIG -Itest/custom_registers

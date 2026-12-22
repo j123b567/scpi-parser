@@ -176,6 +176,11 @@ static const scpi_command_t scpi_commands[] = {
     { .pattern = "TEST:EMPTY?", .callback = SCPI_Stub,},
 
     { .pattern = "SAMple", .callback = SCPI_Sample,},
+
+    {.pattern = "FORMat[:DATA]", .callback = SCPI_FormatData,},
+    {.pattern = "FORMat[:DATA]?", .callback = SCPI_FormatDataQ,},
+    {.pattern = "FORMat:BORDer", .callback = SCPI_FormatBorder,},
+    {.pattern = "FORMat:BORDer?", .callback = SCPI_FormatBorderQ,},
     SCPI_CMD_LIST_END
 };
 
@@ -1317,7 +1322,9 @@ static void testSCPI_ParamFloat(void) {
     TEST_ParamFloat("10.5V", TRUE, 0, FALSE, SCPI_ERROR_SUFFIX_NOT_ALLOWED);
     TEST_ParamFloat("10V", TRUE, 0, FALSE, SCPI_ERROR_SUFFIX_NOT_ALLOWED);
     TEST_ParamFloat("9.9e37", TRUE, 9.9e37f, TRUE, 0);
+#if !USE_IEEE754_NUMBERS
     TEST_ParamFloat("9.91e37", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+#endif
     TEST_ParamFloat("-1e39", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
     TEST_ParamFloat("-9.9e37", TRUE, -9.9e37f, TRUE, 0);
     TEST_ParamFloat("1e999", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
@@ -1363,8 +1370,10 @@ static void testSCPI_ParamDouble(void) {
     TEST_ParamDouble("10.5V", TRUE, 0, FALSE, SCPI_ERROR_SUFFIX_NOT_ALLOWED);
     TEST_ParamDouble("10V", TRUE, 0, FALSE, SCPI_ERROR_SUFFIX_NOT_ALLOWED);
     TEST_ParamDouble("-9.9e37", TRUE, -9.9e37, TRUE, 0);
+#if !USE_IEEE754_NUMBERS
     TEST_ParamDouble("9.91e37", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
     TEST_ParamDouble("-1e38", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+#endif
     TEST_ParamDouble("1e999", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
     TEST_ParamDouble("9.9e37", TRUE, 9.9e37, TRUE, 0);
     TEST_ParamDouble("0e32000", TRUE, 0, TRUE, 0);
@@ -1638,7 +1647,9 @@ static void testNumericList(void) {
 
     TEST_NumericListDouble("(1:2,5:6)", 0, TRUE, 1, 2, SCPI_EXPR_OK, 0);
     TEST_NumericListDouble("(1:2,5:6)", -1, FALSE, 0, 0, SCPI_EXPR_ERROR, SCPI_ERROR_SYSTEM_ERROR);
+#if !USE_IEEE754_NUMBERS
     TEST_NumericListDouble("(1:1e38)", 0, FALSE, 0, 0, SCPI_EXPR_ERROR, SCPI_ERROR_DATA_OUT_OF_RANGE);
+#endif
     TEST_NumericListDouble("(1:2,5:6)", 1, TRUE, 5, 6, SCPI_EXPR_OK, 0);
     TEST_NumericListDouble("( -1.5e1 : 2 E 1 )", 0, TRUE, -15, 20, SCPI_EXPR_OK, 0);
     TEST_NumericListDouble("(1V:2)", 0, FALSE, 0, 0, SCPI_EXPR_ERROR, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
@@ -1815,8 +1826,10 @@ static void testParamNumber(void) {
     TEST_ParamNumberUnchanged("1 V/", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
     TEST_ParamNumberUnchanged("1 V.", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
     TEST_ParamNumberUnchanged("1 /V", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
+#if !USE_IEEE754_NUMBERS
     TEST_ParamNumberUnchanged("1e37 kV", scpi_special_numbers_def, SCPI_ERROR_DATA_OUT_OF_RANGE);
     TEST_ParamNumberUnchanged("-1e37 kV", scpi_special_numbers_def, SCPI_ERROR_DATA_OUT_OF_RANGE);
+#endif
     TEST_ParamNumberUnchanged("\"1\"", scpi_special_numbers_def, SCPI_ERROR_DATA_TYPE_ERROR);
     TEST_ParamNumberUnchanged("", scpi_special_numbers_def, SCPI_ERROR_MISSING_PARAMETER);
     TEST_ParamNumber("1", TRUE, FALSE, SCPI_NUM_NUMBER, 1, SCPI_UNIT_NONE, 10, TRUE, 0);
@@ -1841,8 +1854,16 @@ static void testParamNumber(void) {
     TEST_ParamNumber("ninfinity", TRUE, TRUE, SCPI_NUM_NINF, 0, SCPI_UNIT_NONE, 10, TRUE, 0);
     TEST_ParamNumber("minc", TRUE, TRUE, SCPI_NUM_NUMBER, 0, SCPI_UNIT_NONE, 10, FALSE, SCPI_ERROR_ILLEGAL_PARAMETER_VALUE);
     TEST_ParamNumber("100 xyz", TRUE, FALSE, SCPI_NUM_NUMBER, 100, SCPI_UNIT_NONE, 10, FALSE, SCPI_ERROR_INVALID_SUFFIX);
+#if !USE_IEEE754_NUMBERS
     TEST_ParamNumber("1e38", TRUE, FALSE, SCPI_NUM_NUMBER, 0, SCPI_UNIT_NONE, 10, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
     TEST_ParamNumber("1e38 V", TRUE, FALSE, SCPI_NUM_NUMBER, 0, SCPI_UNIT_NONE, 10, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+#endif
+    TEST_ParamNumber("1e38 mV", TRUE, FALSE, SCPI_NUM_NUMBER, 1e38 * 1e-3, SCPI_UNIT_VOLT, 10, TRUE, 0);
+    TEST_ParamNumber("-1e38 mV", TRUE, FALSE, SCPI_NUM_NUMBER, -1e38 * 1e-3, SCPI_UNIT_VOLT, 10, TRUE, 0);
+#if !USE_IEEE754_NUMBERS
+    TEST_ParamNumber("1e41 mV", TRUE, FALSE, SCPI_NUM_NUMBER, 0, SCPI_UNIT_NONE, 10, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+#endif
+    TEST_ParamNumber("1e400 mV", TRUE, FALSE, SCPI_NUM_NUMBER, 0, SCPI_UNIT_NONE, 10, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
     TEST_ParamNumber("0e32001 V", TRUE, FALSE, SCPI_NUM_NUMBER, 0, SCPI_UNIT_NONE, 10, FALSE, SCPI_ERROR_EXPONENT_TOO_LONG);
     TEST_ParamNumber("1 ABCDEFGHIJKL", TRUE, FALSE, SCPI_NUM_NUMBER, 0, SCPI_UNIT_NONE, 10, FALSE, SCPI_ERROR_INVALID_SUFFIX);
     TEST_ParamNumber("1 ABCDEFGHIJKLM", TRUE, FALSE, SCPI_NUM_NUMBER, 0, SCPI_UNIT_NONE, 10, FALSE, SCPI_ERROR_SUFFIX_TOO_LONG);
@@ -1994,6 +2015,7 @@ static void testResultFloat(void) {
     TEST_Result(Float, -128, "-128");
     TEST_Result(Float, 32767, "32767");
     TEST_Result(Float, -32768, "-32768");
+#if !USE_IEEE754_NUMBERS
     TEST_Result(Float, 2147483647L, "2.14748E+09");
     /* TEST_Result(Float, -2147483648, "-2.14748E+09"); bug in GCC */
     TEST_Result(Float, -2147483647L, "-2.14748E+09");
@@ -2002,6 +2024,7 @@ static void testResultFloat(void) {
 
     TEST_Result(Float, 1.256e-17, "1.256E-17");
     TEST_Result(Float, -1.256e-17, "-1.256E-17");
+#endif
 }
 
 static void testResultDouble(void) {
@@ -2019,8 +2042,52 @@ static void testResultDouble(void) {
     TEST_Result(Double, 9223372036854700000LL, "9.2233720368547E+18");
     TEST_Result(Double, -9223372036854700000LL, "-9.2233720368547E+18");
 
+#if !USE_IEEE754_NUMBERS
     TEST_Result(Double, 1.256e-17, "1.256E-17");
     TEST_Result(Double, -1.256e-17, "-1.256E-17");
+#endif
+}
+
+#define TEST_ResultN(func, value, digits, expected_result) \
+{\
+    output_buffer_clear();\
+    scpi_context.output_state = SCPI_OUTPUT_NONE;\
+    CU_ASSERT_EQUAL(SCPI_Result##func##N(&scpi_context, (value), (digits)), strlen(expected_result));\
+    CU_ASSERT_STRING_EQUAL(output_buffer, expected_result);\
+}
+
+static void testResultDigits(void) {
+#if !USE_IEEE754_NUMBERS
+    TEST_ResultN(Float, 1.0f / 3, 0, "0.333333");
+#endif
+    TEST_ResultN(Float, 1.0f / 3, 3, "0.333");
+    TEST_ResultN(Float, 1.0f / 3, 9, "0.333333343");
+#if !USE_IEEE754_NUMBERS
+    TEST_ResultN(Float, 9.8e37f, 1, "9.8E+37");
+
+    TEST_ResultN(Double, 1.0 / 3, 0, "0.333333333333333");
+#endif
+    TEST_ResultN(Double, 1.0 / 3, 8, "0.33333333");
+    TEST_ResultN(Double, 12345678.9, 8, "12345679");
+    TEST_ResultN(Double, 1234567890.0, 8, "1.2345679E+09");
+    TEST_ResultN(Double, -1.25e-7, 3, "-1.25E-07");
+    TEST_ResultN(Double, 2, 8, "2");
+    TEST_ResultN(Double, 0, 8, "0");
+    TEST_ResultN(Double, 9.4e37, 1, "9E+37");
+#if !USE_IEEE754_NUMBERS
+    TEST_ResultN(Double, 9.6e37, 1, "9.6E+37");
+    TEST_ResultN(Double, -9.6e37, 1, "-9.6E+37");
+    TEST_ResultN(Double, 9.89e37, 2, "9.9E+37");
+    TEST_ResultN(Double, 1e300, 8, "9.9E+37");
+    TEST_ResultN(Double, NAN, 1, "9.91E+37");
+#endif
+#if HAVE_SNPRINTF && !USE_CUSTOM_DTOSTRE
+    TEST_ResultN(Double, 0.1, 17, "0.10000000000000001");
+    TEST_ResultN(Double, 0.1, 255, "0.10000000000000001");
+#else
+    TEST_ResultN(Double, 1.0 / 3, 17, "0.333333333333333");
+    TEST_ResultN(Double, 1.0 / 3, 255, "0.333333333333333");
+#endif
 }
 
 static void testResultBool(void) {
@@ -2169,12 +2236,16 @@ static void testResultArray(void) {
     TEST_Result(ArrayUInt64SWAPPED, uint64_arr, "#216" "\xFB\xFF\xFF\xFF" "\xFF\xFF\xFF\xFF" "76543210");
 
     float float_arr[] = {0.7549173, 3.0196693};
+#if !USE_IEEE754_NUMBERS
     TEST_Result(ArrayFloatASCII, float_arr, "0.754917,3.01967");
+#endif
     TEST_Result(ArrayFloatNORMAL, float_arr, "#18" "?ABC" "@ABC");
     TEST_Result(ArrayFloatSWAPPED, float_arr, "#18" "CBA?" "CBA@");
 
     double double_arr[] = {76543217654321, 1234567891234567};
+#if !USE_IEEE754_NUMBERS
     TEST_Result(ArrayDoubleASCII, double_arr, "76543217654321,1.23456789123457E+15");
+#endif
     TEST_Result(ArrayDoubleNORMAL, double_arr, "#216" "\x42\xd1\x67\x66\xd3\x16\x8c\x40" "\x43\x11\x8b\x54\xf2\x6e\xbc\x1c");
     TEST_Result(ArrayDoubleSWAPPED, double_arr, "#216" "\x40\x8c\x16\xd3\x66\x67\xd1\x42" "\x1c\xbc\x6e\xf2\x54\x8b\x11\x43");
 }
@@ -2233,6 +2304,38 @@ static void testResultArray(void) {
     CU_ASSERT_EQUAL(errCode.error_code, expected_error_code);                           \
 }
 
+static void testParamArrayError(void) {
+    double value[3];
+    scpi_error_t errCode;
+    size_t o_count;
+
+#define TEST_PARAM_ARRAY_ERROR(data, mandatory, result, count, error) do {              \
+    SCPI_CoreCls(&scpi_context);                                                        \
+    scpi_context.input_count = 0;                                                       \
+    paramData(data, strlen(data));                                                      \
+    CU_ASSERT_EQUAL(SCPI_ParamArrayDouble(&scpi_context, value, 3, &o_count, SCPI_FORMAT_ASCII, mandatory), result); \
+    CU_ASSERT_EQUAL(o_count, count);                                                    \
+    SCPI_ErrorPop(&scpi_context, &errCode);                                             \
+    CU_ASSERT_EQUAL(errCode.error_code, error);                                         \
+    CU_ASSERT_EQUAL(SCPI_ErrorCount(&scpi_context), 0);                                 \
+} while(0)
+
+    TEST_PARAM_ARRAY_ERROR("1,ABC,3", TRUE, FALSE, 1, SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_PARAM_ARRAY_ERROR("1,2,1e999", FALSE, FALSE, 2, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_PARAM_ARRAY_ERROR("ABC", FALSE, FALSE, 0, SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_PARAM_ARRAY_ERROR("ABC", TRUE, FALSE, 0, SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_PARAM_ARRAY_ERROR("", FALSE, TRUE, 0, 0);
+    TEST_PARAM_ARRAY_ERROR("1,2", FALSE, TRUE, 2, 0);
+
+    /* an older error of the command does not matter */
+    scpi_context.input_count = 0;
+    paramData("1,2", 3);
+    SCPI_ErrorPush(&scpi_context, SCPI_ERROR_EXECUTION_ERROR);
+    CU_ASSERT_TRUE(SCPI_ParamArrayDouble(&scpi_context, value, 3, &o_count, SCPI_FORMAT_ASCII, TRUE));
+    CU_ASSERT_EQUAL(o_count, 2);
+    SCPI_CoreCls(&scpi_context);
+}
+
 static void testParamArray(void) {
     TEST_ParamArrayDouble(double, SCPI_ParamArrayDouble, "1, 2, 3", TRUE, (1, 2, 3), TRUE, SCPI_ERROR_NO_ERROR);
     TEST_ParamArrayDouble(double, SCPI_ParamArrayDouble, "", TRUE, (0), FALSE, SCPI_ERROR_MISSING_PARAMETER);
@@ -2258,6 +2361,272 @@ static void testParamArray(void) {
     TEST_ParamArrayInt(uint64_t, SCPI_ParamArrayUInt64, "", TRUE, (0), FALSE, SCPI_ERROR_MISSING_PARAMETER);
     TEST_ParamArrayInt(uint64_t, SCPI_ParamArrayUInt64, "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11", TRUE, (1, 2, 3, 4, 5, 6, 7, 8, 9, 10), TRUE, SCPI_ERROR_NO_ERROR);
 }
+
+#define TEST_ParamArrayBlock(T, func, data, format, _expected_value, expected_error_code) \
+{                                                                                       \
+    T value[3];                                                                         \
+    T expected_value[] = {NOPAREN _expected_value};                                     \
+    scpi_error_t errCode;                                                               \
+    size_t o_count = 99;                                                                \
+    size_t i;                                                                           \
+                                                                                        \
+    SCPI_CoreCls(&scpi_context);                                                        \
+    scpi_context.input_count = 0;                                                       \
+    paramData(data, sizeof(data) - 1);                                                  \
+    CU_ASSERT_EQUAL(func(&scpi_context, value, 3, &o_count, format, TRUE), expected_error_code == 0); \
+    SCPI_ErrorPop(&scpi_context, &errCode);                                             \
+    CU_ASSERT_EQUAL(errCode.error_code, expected_error_code);                           \
+    CU_ASSERT_EQUAL(SCPI_ErrorCount(&scpi_context), 0);                                 \
+    CU_ASSERT_EQUAL(o_count, expected_error_code ? 0 : _countof(expected_value));       \
+    for (i = 0; (i < o_count) && (i < 3); i++) {                                        \
+        CU_ASSERT_EQUAL(value[i], expected_value[i]);                                   \
+    }                                                                                   \
+}
+
+static void testParamArrayBlock(void) {
+    int32_t value[3];
+    size_t o_count;
+
+    TEST_ParamArrayBlock(int32_t, SCPI_ParamArrayInt32, "#18" "\xFF\xFF\xFF\xFB" "0123", SCPI_FORMAT_NORMAL, (-5, 808530483), 0);
+    TEST_ParamArrayBlock(int32_t, SCPI_ParamArrayInt32, "#18" "\xFB\xFF\xFF\xFF" "3210", SCPI_FORMAT_SWAPPED, (-5, 808530483), 0);
+    TEST_ParamArrayBlock(uint32_t, SCPI_ParamArrayUInt32, "#14" "\xFF\xFF\xFF\xFB", SCPI_FORMAT_NORMAL, (4294967291UL), 0);
+    TEST_ParamArrayBlock(uint32_t, SCPI_ParamArrayUInt32, "#14" "\xFB\xFF\xFF\xFF", SCPI_FORMAT_SWAPPED, (4294967291UL), 0);
+    TEST_ParamArrayBlock(int64_t, SCPI_ParamArrayInt64, "#216" "\xFF\xFF\xFF\xFF" "\xFF\xFF\xFF\xFB" "01234567", SCPI_FORMAT_NORMAL, (-5, 3472611983179986487LL), 0);
+    TEST_ParamArrayBlock(int64_t, SCPI_ParamArrayInt64, "#216" "\xFB\xFF\xFF\xFF" "\xFF\xFF\xFF\xFF" "76543210", SCPI_FORMAT_SWAPPED, (-5, 3472611983179986487LL), 0);
+    TEST_ParamArrayBlock(uint64_t, SCPI_ParamArrayUInt64, "#18" "01234567", SCPI_FORMAT_NORMAL, (3472611983179986487ULL), 0);
+    TEST_ParamArrayBlock(uint64_t, SCPI_ParamArrayUInt64, "#18" "76543210", SCPI_FORMAT_SWAPPED, (3472611983179986487ULL), 0);
+    TEST_ParamArrayBlock(float, SCPI_ParamArrayFloat, "#212" "?ABC" "@ABC" "\xC0\x00\x00\x00", SCPI_FORMAT_NORMAL, (0.7549173f, 3.0196693f, -2), 0);
+    TEST_ParamArrayBlock(float, SCPI_ParamArrayFloat, "#18" "CBA?" "CBA@", SCPI_FORMAT_SWAPPED, (0.7549173f, 3.0196693f), 0);
+    TEST_ParamArrayBlock(double, SCPI_ParamArrayDouble, "#18" "\x42\xd1\x67\x66\xd3\x16\x8c\x40", SCPI_FORMAT_NORMAL, (76543217654321), 0);
+    TEST_ParamArrayBlock(double, SCPI_ParamArrayDouble, "#18" "\x40\x8c\x16\xd3\x66\x67\xd1\x42", SCPI_FORMAT_SWAPPED, (76543217654321), 0);
+
+    /* list of values in binary format */
+    TEST_ParamArrayBlock(double, SCPI_ParamArrayDouble, "1.5, -2", SCPI_FORMAT_NORMAL, (1.5, -2), 0);
+    TEST_ParamArrayBlock(int32_t, SCPI_ParamArrayInt32, "1, #HFF", SCPI_FORMAT_SWAPPED, (1, 255), 0);
+
+    TEST_ParamArrayBlock(int32_t, SCPI_ParamArrayInt32, "#15" "01234", SCPI_FORMAT_NORMAL, (0), SCPI_ERROR_INVALID_BLOCK_DATA);
+    TEST_ParamArrayBlock(int32_t, SCPI_ParamArrayInt32, "#216" "0123456789012345", SCPI_FORMAT_NORMAL, (0), SCPI_ERROR_TOO_MUCH_DATA);
+    TEST_ParamArrayBlock(int32_t, SCPI_ParamArrayInt32, "#14" "0123", SCPI_FORMAT_ASCII, (0), SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_ParamArrayBlock(int32_t, SCPI_ParamArrayInt32, "\"0123\"", SCPI_FORMAT_NORMAL, (0), SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_ParamArrayBlock(int32_t, SCPI_ParamArrayInt32, "", SCPI_FORMAT_NORMAL, (0), SCPI_ERROR_MISSING_PARAMETER);
+
+    /* empty block */
+    SCPI_CoreCls(&scpi_context);
+    scpi_context.input_count = 0;
+    paramData("#10", 3);
+    CU_ASSERT_TRUE(SCPI_ParamArrayInt32(&scpi_context, value, 3, &o_count, SCPI_FORMAT_NORMAL, TRUE));
+    CU_ASSERT_EQUAL(o_count, 0);
+    CU_ASSERT_EQUAL(SCPI_ErrorCount(&scpi_context), 0);
+
+    /* parameter after the block is not consumed */
+    scpi_context.input_count = 0;
+    paramData("#14" "0123" ",7", 9);
+    CU_ASSERT_TRUE(SCPI_ParamArrayInt32(&scpi_context, value, 3, &o_count, SCPI_FORMAT_NORMAL, TRUE));
+    CU_ASSERT_EQUAL(o_count, 1);
+    CU_ASSERT_EQUAL(value[0], 808530483);
+    CU_ASSERT_TRUE(SCPI_ParamInt32(&scpi_context, value, TRUE));
+    CU_ASSERT_EQUAL(value[0], 7);
+}
+
+#define TEST_FORMAT(cmd, output, expected_error) do {           \
+    scpi_error_t errCode;                                       \
+    SCPI_CoreCls(&scpi_context);                                \
+    output_buffer_clear();                                      \
+    SCPI_Input(&scpi_context, cmd "\n", strlen(cmd) + 1);       \
+    CU_ASSERT_STRING_EQUAL(output_buffer, output);              \
+    SCPI_ErrorPop(&scpi_context, &errCode);                     \
+    CU_ASSERT_EQUAL(errCode.error_code, expected_error);        \
+    CU_ASSERT_EQUAL(SCPI_ErrorCount(&scpi_context), 0);         \
+} while(0)
+
+static void testFormatCommands(void) {
+    scpi_context.output_state = SCPI_OUTPUT_NONE;
+    TEST_FORMAT("*RST;:FORM?;FORM:BORD?", "ASC,0;NORM" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM REAL;FORM?", "REAL,64" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM:DATA REAL,32;DATA?", "REAL,32" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM INTEGER;FORM?", "INT,16" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM UINT;FORM?", "UINT,16" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM UINT,64;FORM?", "UINT,64" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM INT,8;FORM?", "INT,8" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM HEX;FORM?", "HEX,0" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM OCT,22;FORM?", "OCT,22" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM BIN,64;FORM?", "BIN,64" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM ASC,7.6;FORM?", "ASC,8" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM:BORD SWAP;BORD?", "SWAP" SCPI_LINE_ENDING, 0);
+
+    /* the state is not changed by an error */
+    TEST_FORMAT("FORM", "", SCPI_ERROR_MISSING_PARAMETER);
+    TEST_FORMAT("FORM PACK", "", SCPI_ERROR_ILLEGAL_PARAMETER_VALUE);
+    TEST_FORMAT("FORM 1", "", SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_FORMAT("FORM REAL,16", "", SCPI_ERROR_ILLEGAL_PARAMETER_VALUE);
+    TEST_FORMAT("FORM INT,64", "", SCPI_ERROR_ILLEGAL_PARAMETER_VALUE);
+    TEST_FORMAT("FORM UINT,12", "", SCPI_ERROR_ILLEGAL_PARAMETER_VALUE);
+    TEST_FORMAT("FORM ASC,-1", "", SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_FORMAT("FORM ASC,18", "", SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_FORMAT("FORM HEX,17", "", SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_FORMAT("FORM OCT,23", "", SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_FORMAT("FORM BIN,65", "", SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_FORMAT("FORM REAL,ABC", "", SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_FORMAT("FORM:BORD ABC", "", SCPI_ERROR_ILLEGAL_PARAMETER_VALUE);
+    TEST_FORMAT("FORM?;FORM:BORD?", "ASC,8;SWAP" SCPI_LINE_ENDING, 0);
+
+    TEST_FORMAT("*RST;:FORM?;FORM:BORD?", "ASC,0;NORM" SCPI_LINE_ENDING, 0);
+}
+
+#define TEST_RESULT_SELECTED(format, func, array, expected) do {                       \
+    SCPI_Input(&scpi_context, "*RST;:FORM " format "\n", strlen(format) + 12);          \
+    output_buffer_clear();                                                              \
+    scpi_context.output_state = SCPI_OUTPUT_NONE;                                       \
+    CU_ASSERT_EQUAL(func(&scpi_context, array, _countof(array), SCPI_FORMAT_SELECTED), sizeof (expected) - 1); \
+    CU_ASSERT_EQUAL(output_buffer_pos, sizeof (expected) - 1);                          \
+    CU_ASSERT_EQUAL(memcmp(output_buffer, expected, sizeof (expected) - 1), 0);         \
+    CU_ASSERT_EQUAL(scpi_context.arbitrary_remaining, 0);                               \
+} while(0)
+
+static void testResultArraySelected(void) {
+    const int8_t i8[] = {-1, 5};
+    const uint8_t u8[] = {255};
+    const int16_t i16[] = {-300, 7};
+    const uint16_t u16[] = {65535};
+    const int32_t i32[] = {-40000, 7, 40000};
+    const uint32_t u32[] = {4294967295UL};
+    const int64_t i64[] = {-5, 0x7FFFFFFFFFFFFFFFLL};
+    const uint64_t u64[] = {18446744073709551615ULL};
+    /* rounded twice if converted to float through double */
+    const int64_t i64_tie[] = {1152921573326323713LL};
+    const uint64_t u64_tie[] = {9223372586610589697ULL};
+    const float f[] = {1.5f, -2};
+    const double d[] = {1.0 / 3, -2.5, 1e300};
+    const double special[] = {NAN, INFINITY, -INFINITY};
+
+    SCPI_CoreCls(&scpi_context);
+
+    TEST_RESULT_SELECTED("ASC", SCPI_ResultArrayInt8, i8, "-1,5");
+    TEST_RESULT_SELECTED("ASC,1", SCPI_ResultArrayInt32, i32, "-40000,7,40000");
+    TEST_RESULT_SELECTED("ASC", SCPI_ResultArrayInt64, i64, "-5,9223372036854775807");
+    TEST_RESULT_SELECTED("ASC", SCPI_ResultArrayUInt64, u64, "18446744073709551615");
+    TEST_RESULT_SELECTED("ASC,4", SCPI_ResultArrayFloat, f, "1.5,-2");
+#if !USE_IEEE754_NUMBERS
+    TEST_RESULT_SELECTED("ASC", SCPI_ResultArrayDouble, d, "0.333333333333333,-2.5,9.9E+37");
+    TEST_RESULT_SELECTED("ASC,4", SCPI_ResultArrayDouble, d, "0.3333,-2.5,9.9E+37");
+#endif
+
+    TEST_RESULT_SELECTED("REAL,32", SCPI_ResultArrayFloat, f, "#18" "\x3F\xC0\x00\x00" "\xC0\x00\x00\x00");
+    TEST_RESULT_SELECTED("REAL,32;FORM:BORD SWAP", SCPI_ResultArrayFloat, f, "#18" "\x00\x00\xC0\x3F" "\x00\x00\x00\xC0");
+    TEST_RESULT_SELECTED("REAL", SCPI_ResultArrayFloat, f, "#216" "\x3F\xF8\0\0\0\0\0\0" "\xC0\0\0\0\0\0\0\0");
+    TEST_RESULT_SELECTED("REAL;FORM:BORD SWAP", SCPI_ResultArrayFloat, f, "#216" "\0\0\0\0\0\0\xF8\x3F" "\0\0\0\0\0\0\0\xC0");
+    TEST_RESULT_SELECTED("REAL,32", SCPI_ResultArrayDouble, d, "#212" "\x3E\xAA\xAA\xAB" "\xC0\x20\x00\x00" "\x7F\x80\x00\x00");
+    TEST_RESULT_SELECTED("REAL,32", SCPI_ResultArrayInt16, i16, "#18" "\xC3\x96\x00\x00" "\x40\xE0\x00\x00");
+    TEST_RESULT_SELECTED("REAL,32", SCPI_ResultArrayInt64, i64_tie, "#14" "\x5D\x80\x00\x01");
+    TEST_RESULT_SELECTED("REAL,32", SCPI_ResultArrayUInt64, u64_tie, "#14" "\x5F\x00\x00\x01");
+    TEST_RESULT_SELECTED("REAL", SCPI_ResultArrayUInt64, u64, "#18" "\x43\xF0\0\0\0\0\0\0");
+
+    TEST_RESULT_SELECTED("INT", SCPI_ResultArrayInt32, i32, "#16" "\x80\x00" "\x00\x07" "\x7F\xFF");
+    TEST_RESULT_SELECTED("INT;FORM:BORD SWAP", SCPI_ResultArrayInt32, i32, "#16" "\x00\x80" "\x07\x00" "\xFF\x7F");
+    TEST_RESULT_SELECTED("INT", SCPI_ResultArrayInt16, i16, "#14" "\xFE\xD4" "\x00\x07");
+    TEST_RESULT_SELECTED("INT,8", SCPI_ResultArrayUInt8, u8, "#11" "\x7F");
+    TEST_RESULT_SELECTED("INT,32", SCPI_ResultArrayInt8, i8, "#18" "\xFF\xFF\xFF\xFF" "\x00\x00\x00\x05");
+    TEST_RESULT_SELECTED("INT", SCPI_ResultArrayDouble, d, "#16" "\x00\x00" "\xFF\xFD" "\x7F\xFF");
+    TEST_RESULT_SELECTED("INT", SCPI_ResultArrayDouble, special, "#16" "\x7F\xFF" "\x7F\xFF" "\x80\x00");
+    TEST_RESULT_SELECTED("UINT", SCPI_ResultArrayInt16, i16, "#14" "\x00\x00" "\x00\x07");
+    TEST_RESULT_SELECTED("UINT,32", SCPI_ResultArrayUInt16, u16, "#14" "\x00\x00\xFF\xFF");
+    TEST_RESULT_SELECTED("UINT,64", SCPI_ResultArrayDouble, d, "#224" "\0\0\0\0\0\0\0\0" "\0\0\0\0\0\0\0\0" "\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF");
+
+    TEST_RESULT_SELECTED("HEX", SCPI_ResultArrayInt8, i8, "#HFF,#H5");
+    TEST_RESULT_SELECTED("HEX,4", SCPI_ResultArrayInt8, i8, "#H00FF,#H0005");
+    TEST_RESULT_SELECTED("HEX,1", SCPI_ResultArrayUInt32, u32, "#HFFFFFFFF");
+    TEST_RESULT_SELECTED("HEX", SCPI_ResultArrayFloat, f, "#H2,#HFFFFFFFFFFFFFFFE");
+    TEST_RESULT_SELECTED("OCT,4", SCPI_ResultArrayUInt8, u8, "#Q0377");
+    TEST_RESULT_SELECTED("BIN,4", SCPI_ResultArrayInt8, i8, "#B11111111,#B0101");
+    TEST_RESULT_SELECTED("BIN,64", SCPI_ResultArrayUInt8, u8, "#B0000000000000000000000000000000000000000000000000000000011111111");
+
+    SCPI_CoreRst(&scpi_context);
+    CU_ASSERT_EQUAL(SCPI_ErrorCount(&scpi_context), 0);
+}
+
+#define TEST_PARAM_SELECTED(format, T, func, data, expected_value, expected_error_code) do { \
+    SCPI_Input(&scpi_context, "*RST;:FORM " format "\n", strlen(format) + 12);          \
+    TEST_ParamArrayBlock(T, func, data, SCPI_FORMAT_SELECTED, expected_value, expected_error_code); \
+} while(0)
+
+static void testParamArraySelected(void) {
+    TEST_PARAM_SELECTED("ASC", double, SCPI_ParamArrayDouble, "1.5,2", (1.5, 2), 0);
+    TEST_PARAM_SELECTED("ASC", double, SCPI_ParamArrayDouble, "#18" "01234567", (0), SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_PARAM_SELECTED("HEX", double, SCPI_ParamArrayDouble, "#18" "01234567", (0), SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_PARAM_SELECTED("REAL", double, SCPI_ParamArrayDouble, "1.5,#H10", (1.5, 16), 0);
+    TEST_PARAM_SELECTED("REAL", double, SCPI_ParamArrayDouble, "#18" "\x3F\xF8\0\0\0\0\0\0", (1.5), 0);
+    TEST_PARAM_SELECTED("REAL;FORM:BORD SWAP", double, SCPI_ParamArrayDouble, "#18" "\0\0\0\0\0\0\xF8\x3F", (1.5), 0);
+    TEST_PARAM_SELECTED("REAL,32", double, SCPI_ParamArrayDouble, "#18" "\x3F\xC0\0\0" "\xC0\0\0\0", (1.5, -2), 0);
+    TEST_PARAM_SELECTED("REAL,32", int32_t, SCPI_ParamArrayInt32, "#18" "\x3F\xC0\0\0" "\xC0\0\0\0", (2, -2), 0);
+    TEST_PARAM_SELECTED("REAL,32", uint32_t, SCPI_ParamArrayUInt32, "#18" "\x3F\xC0\0\0" "\xC0\0\0\0", (0), SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_PARAM_SELECTED("REAL,32", int32_t, SCPI_ParamArrayInt32, "#14" "\x7F\xC0\0\0", (0), SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_PARAM_SELECTED("REAL", float, SCPI_ParamArrayFloat, "#18" "\x7E\x37\0\0\0\0\0\0", (0), SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_PARAM_SELECTED("REAL", float, SCPI_ParamArrayFloat, "#18" "\xFF\xF0\0\0\0\0\0\0", (-INFINITY), 0);
+    TEST_PARAM_SELECTED("INT", int32_t, SCPI_ParamArrayInt32, "#16" "\xFF\xFB" "\x00\x07" "\x80\x00", (-5, 7, -32768), 0);
+    TEST_PARAM_SELECTED("INT;FORM:BORD SWAP", int64_t, SCPI_ParamArrayInt64, "#14" "\xFB\xFF" "\x07\x00", (-5, 7), 0);
+    TEST_PARAM_SELECTED("INT,8", float, SCPI_ParamArrayFloat, "#13" "\xFB\x07\x80", (-5, 7, -128), 0);
+    TEST_PARAM_SELECTED("INT,8", uint64_t, SCPI_ParamArrayUInt64, "#11" "\xFB", (0), SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_PARAM_SELECTED("UINT,8", int32_t, SCPI_ParamArrayInt32, "#11" "\xFB", (251), 0);
+    TEST_PARAM_SELECTED("UINT,64", uint64_t, SCPI_ParamArrayUInt64, "#18" "\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF", (18446744073709551615ULL), 0);
+    TEST_PARAM_SELECTED("UINT,64", int64_t, SCPI_ParamArrayInt64, "#18" "\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF", (0), SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_PARAM_SELECTED("INT", int32_t, SCPI_ParamArrayInt32, "#13" "012", (0), SCPI_ERROR_INVALID_BLOCK_DATA);
+    TEST_PARAM_SELECTED("INT,8", int32_t, SCPI_ParamArrayInt32, "#14" "0123", (0), SCPI_ERROR_TOO_MUCH_DATA);
+    SCPI_CoreRst(&scpi_context);
+}
+
+#if USE_IEEE754_NUMBERS
+static void testIEEE754Numbers(void) {
+    const double values[] = {0.1, 1.0 / 3, 5e-324, 1.7976931348623157e308, -2.2250738585072014e-308, 1e23, INFINITY, -INFINITY};
+    const char * mnemonic;
+    double value;
+    float float_value;
+    int32_t int_value;
+    size_t i;
+
+    TEST_ParamDouble("1e308", TRUE, 1e308, TRUE, 0);
+    TEST_ParamDouble("-1.7976931348623157e308", TRUE, -1.7976931348623157e308, TRUE, 0);
+    TEST_ParamDouble("1e309", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_ParamDouble("MAX", TRUE, 0, FALSE, SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_ParamDouble("INFI", TRUE, 0, FALSE, SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_ParamDouble("\"INF\"", TRUE, 0, FALSE, SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_ParamFloat("3.4e38", TRUE, 3.4e38f, TRUE, 0);
+    TEST_ParamFloat("-1e39", TRUE, 0, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_ParamNumber("1e38 KV", TRUE, FALSE, SCPI_NUM_NUMBER, 1e38 * 1e3, SCPI_UNIT_VOLT, 10, TRUE, 0);
+    TEST_ParamNumber("1e308 KV", TRUE, FALSE, SCPI_NUM_NUMBER, 0, SCPI_UNIT_NONE, 10, FALSE, SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_ParamInt32("INF", TRUE, 0, FALSE, SCPI_ERROR_DATA_TYPE_ERROR);
+
+    SCPI_CoreCls(&scpi_context);
+    scpi_context.input_count = 0;
+    paramData("INF,infinity,NINF,NAN,nan,INF", 29);
+    CU_ASSERT_TRUE(SCPI_ParamDouble(&scpi_context, &value, TRUE) && value == INFINITY);
+    CU_ASSERT_TRUE(SCPI_ParamDouble(&scpi_context, &value, TRUE) && value == INFINITY);
+    CU_ASSERT_TRUE(SCPI_ParamFloat(&scpi_context, &float_value, TRUE) && float_value == -INFINITY);
+    CU_ASSERT_TRUE(SCPI_ParamDouble(&scpi_context, &value, TRUE) && value != value);
+    CU_ASSERT_TRUE(SCPI_ParamFloat(&scpi_context, &float_value, TRUE) && float_value != float_value);
+    CU_ASSERT_FALSE(SCPI_ParamInt32(&scpi_context, &int_value, TRUE));
+    SCPI_ErrorClear(&scpi_context);
+
+    TEST_Result(Double, INFINITY, "INF");
+    TEST_Result(Double, -INFINITY, "-INF");
+    TEST_Result(Float, NAN, "NAN");
+    TEST_Result(Float, 0.1f, "0.100000001");
+    TEST_ResultN(Double, 1e300, 3, "1E+300");
+    TEST_ResultN(Double, 9.6e37, 1, "1E+38");
+    TEST_ResultN(Double, NAN, 1, "NAN");
+
+    /* no bits are lost */
+    for (i = 0; i < _countof(values); i++) {
+        output_buffer_clear();
+        scpi_context.output_state = SCPI_OUTPUT_NONE;
+        SCPI_ResultDouble(&scpi_context, values[i]);
+        mnemonic = strcmp(output_buffer, "-INF") == 0 ? "NINF" : output_buffer;
+        scpi_context.input_count = 0;
+        paramData(mnemonic, strlen(mnemonic));
+        CU_ASSERT_TRUE(SCPI_ParamDouble(&scpi_context, &value, TRUE));
+        CU_ASSERT_EQUAL(value, values[i]);
+    }
+}
+#endif /* USE_IEEE754_NUMBERS */
 
 static void testNumberToStr(void) {
 
@@ -2296,9 +2665,11 @@ static void testNumberToStr(void) {
     TEST_SCPI_NumberToStr(FALSE, 10.5, SCPI_UNIT_NONE, "10.5");
     TEST_SCPI_NumberToStr(FALSE, 10.5, SCPI_UNIT_VOLT, "10.5 V");
     TEST_SCPI_NumberToStr(TRUE, SCPI_NUM_DEF, SCPI_UNIT_NONE, "DEFault");
+#if !USE_IEEE754_NUMBERS
     TEST_SCPI_NumberToStr(TRUE, SCPI_NUM_INF, SCPI_UNIT_NONE, "9.9E+37");
     TEST_SCPI_NumberToStr(TRUE, SCPI_NUM_NINF, SCPI_UNIT_NONE, "-9.9E+37");
     TEST_SCPI_NumberToStr(TRUE, SCPI_NUM_NAN, SCPI_UNIT_NONE, "9.91E+37");
+#endif
 
     {
         scpi_number_t number;
@@ -2737,12 +3108,21 @@ int main() {
             || (NULL == CU_add_test(pSuite, "SCPI_ResultUInt64", testResultUInt64))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultFloat", testResultFloat))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultDouble", testResultDouble))
+            || (NULL == CU_add_test(pSuite, "SCPI_ResultFloatN, SCPI_ResultDoubleN", testResultDigits))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultBool", testResultBool))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultMnemonic", testResultMnemonic))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultText", testResultText))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultArbitraryBlock", testResultArbitraryBlock))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultArray", testResultArray))
             || (NULL == CU_add_test(pSuite, "SCPI_ParamArray", testParamArray))
+            || (NULL == CU_add_test(pSuite, "SCPI_ParamArray error in list", testParamArrayError))
+            || (NULL == CU_add_test(pSuite, "SCPI_ParamArray block", testParamArrayBlock))
+            || (NULL == CU_add_test(pSuite, "FORMat commands", testFormatCommands))
+            || (NULL == CU_add_test(pSuite, "SCPI_ResultArray selected format", testResultArraySelected))
+            || (NULL == CU_add_test(pSuite, "SCPI_ParamArray selected format", testParamArraySelected))
+#if USE_IEEE754_NUMBERS
+            || (NULL == CU_add_test(pSuite, "IEEE 754 numbers", testIEEE754Numbers))
+#endif
             || (NULL == CU_add_test(pSuite, "SCPI_NumberToStr", testNumberToStr))
             || (NULL == CU_add_test(pSuite, "SCPI_ErrorQueue", testErrorQueue))
             || (NULL == CU_add_test(pSuite, "SCPI_ErrorPush ESR bits", testErrorEsrBits))

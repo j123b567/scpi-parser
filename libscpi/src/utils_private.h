@@ -38,8 +38,10 @@
 #ifndef SCPI_UTILS_PRIVATE_H
 #define	SCPI_UTILS_PRIVATE_H
 
+#include <float.h>
 #include <stdint.h>
 #include "scpi/config.h"
+#include "scpi/constants.h"
 #include "scpi/types.h"
 
 #ifdef	__cplusplus
@@ -50,6 +52,15 @@ extern "C" {
 #define LOCAL __attribute__((visibility ("hidden")))
 #else
 #define LOCAL
+#endif
+
+    /* Maximum magnitude of numeric program data, SCPI-99 7.2 */
+#if USE_IEEE754_NUMBERS
+#define MAX_FLOAT_VALUE FLT_MAX
+#define MAX_DOUBLE_VALUE DBL_MAX
+#else
+#define MAX_FLOAT_VALUE ((float) SCPI_STD_INFINITY)
+#define MAX_DOUBLE_VALUE SCPI_STD_INFINITY
 #endif
 
     enum _match_result_t {
@@ -78,6 +89,7 @@ extern "C" {
     scpi_bool_t decimalToUInt64(const scpi_decimal_t * decimal, uint64_t * magnitude) LOCAL;
     double decimalToDouble(const scpi_decimal_t * decimal) LOCAL;
     float doubleToFloat(double val) LOCAL;
+    size_t doubleToStrN(double val, char * str, size_t len, unsigned int digits) LOCAL;
 
     char * strnpbrk(const char *str, size_t size, const char *set) LOCAL;
     scpi_bool_t compareStr(const char * str1, size_t len1, const char * str2, size_t len2) LOCAL;
