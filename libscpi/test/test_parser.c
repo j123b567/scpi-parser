@@ -2263,6 +2263,72 @@ static void testParamArray(void) {
     TEST_ParamArrayInt(uint64_t, SCPI_ParamArrayUInt64, "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11", TRUE, (1, 2, 3, 4, 5, 6, 7, 8, 9, 10), TRUE, SCPI_ERROR_NO_ERROR);
 }
 
+#define TEST_ParamArrayBlock(T, func, data, format, _expected_value, expected_error_code) \
+{                                                                                       \
+    T value[3];                                                                         \
+    T expected_value[] = {NOPAREN _expected_value};                                     \
+    scpi_error_t errCode;                                                               \
+    size_t o_count = 99;                                                                \
+    size_t i;                                                                           \
+                                                                                        \
+    SCPI_CoreCls(&scpi_context);                                                        \
+    scpi_context.input_count = 0;                                                       \
+    paramData(data, sizeof(data) - 1);                                                  \
+    CU_ASSERT_EQUAL(func(&scpi_context, value, 3, &o_count, format, TRUE), expected_error_code == 0); \
+    SCPI_ErrorPop(&scpi_context, &errCode);                                             \
+    CU_ASSERT_EQUAL(errCode.error_code, expected_error_code);                           \
+    CU_ASSERT_EQUAL(SCPI_ErrorCount(&scpi_context), 0);                                 \
+    CU_ASSERT_EQUAL(o_count, expected_error_code ? 0 : _countof(expected_value));       \
+    for (i = 0; (i < o_count) && (i < 3); i++) {                                        \
+        CU_ASSERT_EQUAL(value[i], expected_value[i]);                                   \
+    }                                                                                   \
+}
+
+static void testParamArrayBlock(void) {
+    int32_t value[3];
+    size_t o_count;
+
+    TEST_ParamArrayBlock(int32_t, SCPI_ParamArrayInt32, "#18" "\xFF\xFF\xFF\xFB" "0123", SCPI_FORMAT_NORMAL, (-5, 808530483), 0);
+    TEST_ParamArrayBlock(int32_t, SCPI_ParamArrayInt32, "#18" "\xFB\xFF\xFF\xFF" "3210", SCPI_FORMAT_SWAPPED, (-5, 808530483), 0);
+    TEST_ParamArrayBlock(uint32_t, SCPI_ParamArrayUInt32, "#14" "\xFF\xFF\xFF\xFB", SCPI_FORMAT_NORMAL, (4294967291UL), 0);
+    TEST_ParamArrayBlock(uint32_t, SCPI_ParamArrayUInt32, "#14" "\xFB\xFF\xFF\xFF", SCPI_FORMAT_SWAPPED, (4294967291UL), 0);
+    TEST_ParamArrayBlock(int64_t, SCPI_ParamArrayInt64, "#216" "\xFF\xFF\xFF\xFF" "\xFF\xFF\xFF\xFB" "01234567", SCPI_FORMAT_NORMAL, (-5, 3472611983179986487LL), 0);
+    TEST_ParamArrayBlock(int64_t, SCPI_ParamArrayInt64, "#216" "\xFB\xFF\xFF\xFF" "\xFF\xFF\xFF\xFF" "76543210", SCPI_FORMAT_SWAPPED, (-5, 3472611983179986487LL), 0);
+    TEST_ParamArrayBlock(uint64_t, SCPI_ParamArrayUInt64, "#18" "01234567", SCPI_FORMAT_NORMAL, (3472611983179986487ULL), 0);
+    TEST_ParamArrayBlock(uint64_t, SCPI_ParamArrayUInt64, "#18" "76543210", SCPI_FORMAT_SWAPPED, (3472611983179986487ULL), 0);
+    TEST_ParamArrayBlock(float, SCPI_ParamArrayFloat, "#212" "?ABC" "@ABC" "\xC0\x00\x00\x00", SCPI_FORMAT_NORMAL, (0.7549173f, 3.0196693f, -2), 0);
+    TEST_ParamArrayBlock(float, SCPI_ParamArrayFloat, "#18" "CBA?" "CBA@", SCPI_FORMAT_SWAPPED, (0.7549173f, 3.0196693f), 0);
+    TEST_ParamArrayBlock(double, SCPI_ParamArrayDouble, "#18" "\x42\xd1\x67\x66\xd3\x16\x8c\x40", SCPI_FORMAT_NORMAL, (76543217654321), 0);
+    TEST_ParamArrayBlock(double, SCPI_ParamArrayDouble, "#18" "\x40\x8c\x16\xd3\x66\x67\xd1\x42", SCPI_FORMAT_SWAPPED, (76543217654321), 0);
+
+    /* list of values in binary format */
+    TEST_ParamArrayBlock(double, SCPI_ParamArrayDouble, "1.5, -2", SCPI_FORMAT_NORMAL, (1.5, -2), 0);
+    TEST_ParamArrayBlock(int32_t, SCPI_ParamArrayInt32, "1, #HFF", SCPI_FORMAT_SWAPPED, (1, 255), 0);
+
+    TEST_ParamArrayBlock(int32_t, SCPI_ParamArrayInt32, "#15" "01234", SCPI_FORMAT_NORMAL, (0), SCPI_ERROR_INVALID_BLOCK_DATA);
+    TEST_ParamArrayBlock(int32_t, SCPI_ParamArrayInt32, "#216" "0123456789012345", SCPI_FORMAT_NORMAL, (0), SCPI_ERROR_TOO_MUCH_DATA);
+    TEST_ParamArrayBlock(int32_t, SCPI_ParamArrayInt32, "#14" "0123", SCPI_FORMAT_ASCII, (0), SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_ParamArrayBlock(int32_t, SCPI_ParamArrayInt32, "\"0123\"", SCPI_FORMAT_NORMAL, (0), SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_ParamArrayBlock(int32_t, SCPI_ParamArrayInt32, "", SCPI_FORMAT_NORMAL, (0), SCPI_ERROR_MISSING_PARAMETER);
+
+    /* empty block */
+    SCPI_CoreCls(&scpi_context);
+    scpi_context.input_count = 0;
+    paramData("#10", 3);
+    CU_ASSERT_TRUE(SCPI_ParamArrayInt32(&scpi_context, value, 3, &o_count, SCPI_FORMAT_NORMAL, TRUE));
+    CU_ASSERT_EQUAL(o_count, 0);
+    CU_ASSERT_EQUAL(SCPI_ErrorCount(&scpi_context), 0);
+
+    /* parameter after the block is not consumed */
+    scpi_context.input_count = 0;
+    paramData("#14" "0123" ",7", 9);
+    CU_ASSERT_TRUE(SCPI_ParamArrayInt32(&scpi_context, value, 3, &o_count, SCPI_FORMAT_NORMAL, TRUE));
+    CU_ASSERT_EQUAL(o_count, 1);
+    CU_ASSERT_EQUAL(value[0], 808530483);
+    CU_ASSERT_TRUE(SCPI_ParamInt32(&scpi_context, value, TRUE));
+    CU_ASSERT_EQUAL(value[0], 7);
+}
+
 static void testNumberToStr(void) {
 
 #define TEST_SCPI_NumberToStr(_special, _value, _unit, expected_result) do {\
@@ -2747,6 +2813,7 @@ int main() {
             || (NULL == CU_add_test(pSuite, "SCPI_ResultArbitraryBlock", testResultArbitraryBlock))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultArray", testResultArray))
             || (NULL == CU_add_test(pSuite, "SCPI_ParamArray", testParamArray))
+            || (NULL == CU_add_test(pSuite, "SCPI_ParamArray block", testParamArrayBlock))
             || (NULL == CU_add_test(pSuite, "SCPI_NumberToStr", testNumberToStr))
             || (NULL == CU_add_test(pSuite, "SCPI_ErrorQueue", testErrorQueue))
             || (NULL == CU_add_test(pSuite, "SCPI_ErrorPush ESR bits", testErrorEsrBits))

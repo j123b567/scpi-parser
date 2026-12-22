@@ -1852,11 +1852,66 @@ size_t SCPI_ResultArrayDouble(scpi_t * context, const double * array, size_t cou
     RESULT_ARRAY(SCPI_ResultDouble);
 }
 
+/**
+ * Detect if the next parameter is arbitrary block, the parameter is not consumed
+ * @param context
+ * @return
+ */
+static scpi_bool_t nextIsArbitraryBlock(scpi_t * context) {
+    const scpi_scanner_t scanner = context->param_list.scanner;
+    const int_fast16_t input_count = context->input_count;
+    scpi_parameter_t param;
+    scpi_bool_t result;
+
+    result = SCPI_Parameter(context, &param, FALSE) && (param.type == SCPI_TOKEN_ARBITRARY_BLOCK_PROGRAM_DATA);
+    context->param_list.scanner = scanner;
+    context->input_count = input_count;
+    return result;
+}
+
+/**
+ * Read array from arbitrary block and swap bytes if needed (native endiannes != required endiannes)
+ * @param context
+ * @param data - array to fill
+ * @param i_count - number of elements of data
+ * @param item_size - 1, 2, 4 or 8
+ * @param o_count - real number of filled elements
+ * @param format
+ * @return TRUE on success
+ */
+static scpi_bool_t paramArrayBinary(scpi_t * context, void * data, size_t i_count, size_t item_size, size_t * o_count, scpi_array_format_t format) {
+    const size_t swap = (SCPI_GetNativeFormat() == format) ? 0 : item_size - 1;
+    const char * block;
+    size_t len;
+    size_t i;
+
+    *o_count = 0;
+    if (!SCPI_ParamArbitraryBlock(context, &block, &len, TRUE)) {
+        return FALSE;
+    }
+    if (len % item_size != 0) {
+        SCPI_ErrorPush(context, SCPI_ERROR_INVALID_BLOCK_DATA);
+        return FALSE;
+    }
+    if (len / item_size > i_count) {
+        SCPI_ErrorPush(context, SCPI_ERROR_TOO_MUCH_DATA);
+        return FALSE;
+    }
+    for (i = 0; i < len; i++) {
+        ((char *) data)[i] = block[i ^ swap];
+    }
+    *o_count = len / item_size;
+    return TRUE;
+}
+
 /*
  * Template macro to generate all SCPI_ParamArrayXYZ function
+ * SCPI-99 Vol. 2 9.2: ASCII data are always valid
  */
 #define PARAM_ARRAY_TEMPLATE(func) do{\
-    if (format != SCPI_FORMAT_ASCII) return FALSE;\
+    if ((format != SCPI_FORMAT_ASCII) && nextIsArbitraryBlock(context)) {\
+        return paramArrayBinary(context, data, i_count, sizeof (*data), o_count, format);\
+    }\
     for (*o_count = 0; *o_count < i_count; (*o_count)++) {\
         if (!func(context, &data[*o_count], mandatory)) {\
             break;\
@@ -1867,11 +1922,12 @@ size_t SCPI_ResultArrayDouble(scpi_t * context, const double * array, size_t cou
 }while(0)
 
 /**
- * Read list of values up to i_count
+ * Read list of values up to i_count, or one arbitrary block if format is binary
  * @param context
  * @param data - array to fill
  * @param i_count - number of elements of data
  * @param o_count - real number of filled elements
+ * @param format - format of arbitrary block, a list of values is accepted in any format
  * @param mandatory
  * @return TRUE on success
  */
@@ -1880,11 +1936,12 @@ scpi_bool_t SCPI_ParamArrayInt32(scpi_t * context, int32_t *data, size_t i_count
 }
 
 /**
- * Read list of values up to i_count
+ * Read list of values up to i_count, or one arbitrary block if format is binary
  * @param context
  * @param data - array to fill
  * @param i_count - number of elements of data
  * @param o_count - real number of filled elements
+ * @param format - format of arbitrary block, a list of values is accepted in any format
  * @param mandatory
  * @return TRUE on success
  */
@@ -1893,11 +1950,12 @@ scpi_bool_t SCPI_ParamArrayUInt32(scpi_t * context, uint32_t *data, size_t i_cou
 }
 
 /**
- * Read list of values up to i_count
+ * Read list of values up to i_count, or one arbitrary block if format is binary
  * @param context
  * @param data - array to fill
  * @param i_count - number of elements of data
  * @param o_count - real number of filled elements
+ * @param format - format of arbitrary block, a list of values is accepted in any format
  * @param mandatory
  * @return TRUE on success
  */
@@ -1906,11 +1964,12 @@ scpi_bool_t SCPI_ParamArrayInt64(scpi_t * context, int64_t *data, size_t i_count
 }
 
 /**
- * Read list of values up to i_count
+ * Read list of values up to i_count, or one arbitrary block if format is binary
  * @param context
  * @param data - array to fill
  * @param i_count - number of elements of data
  * @param o_count - real number of filled elements
+ * @param format - format of arbitrary block, a list of values is accepted in any format
  * @param mandatory
  * @return TRUE on success
  */
@@ -1919,11 +1978,12 @@ scpi_bool_t SCPI_ParamArrayUInt64(scpi_t * context, uint64_t *data, size_t i_cou
 }
 
 /**
- * Read list of values up to i_count
+ * Read list of values up to i_count, or one arbitrary block if format is binary
  * @param context
  * @param data - array to fill
  * @param i_count - number of elements of data
  * @param o_count - real number of filled elements
+ * @param format - format of arbitrary block, a list of values is accepted in any format
  * @param mandatory
  * @return TRUE on success
  */
@@ -1932,11 +1992,12 @@ scpi_bool_t SCPI_ParamArrayFloat(scpi_t * context, float *data, size_t i_count, 
 }
 
 /**
- * Read list of values up to i_count
+ * Read list of values up to i_count, or one arbitrary block if format is binary
  * @param context
  * @param data - array to fill
  * @param i_count - number of elements of data
  * @param o_count - real number of filled elements
+ * @param format - format of arbitrary block, a list of values is accepted in any format
  * @param mandatory
  * @return TRUE on success
  */

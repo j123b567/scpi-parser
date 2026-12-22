@@ -107,6 +107,8 @@ The number of parameters can be checked before the callback is called, compile w
 <tr><td>Character data<td><code>MINimum</code>, <code>DEFault</code>, <code>INFinity</code></tr>
 </table>
 
+Arrays are read by `SCPI_ParamArrayXXX` from a list of values, or from one arbitrary block if the format is `SCPI_FORMAT_NORMAL` (big endian) or `SCPI_FORMAT_SWAPPED`, as they are written by `SCPI_ResultArrayXXX`.
+
 The accepted syntax is described in [doc/scpi.abnf](doc/scpi.abnf).
 
 **Input processing**
