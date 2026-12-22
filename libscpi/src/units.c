@@ -102,7 +102,7 @@ const scpi_unit_def_t scpi_units_def[] = {
     {/* name */ "RAD", /* unit */ SCPI_UNIT_RADIAN, /* mult */ 1},
     {/* name */ "SEC", /* unit */ SCPI_UNIT_DEGREE, /* mult */ 1. / 3600.},
     {/* name */ "REV", /* unit */ SCPI_UNIT_REVOLUTION, /* mult */ 1},
-    {/* name */ "RS", /* unit */ SCPI_UNIT_STERADIAN, /* mult */ 1},
+    {/* name */ "SR", /* unit */ SCPI_UNIT_STERADIAN, /* mult */ 1},
 #endif /* USE_UNITS_ANGLE */
 
 #if USE_UNITS_ELECTRIC
