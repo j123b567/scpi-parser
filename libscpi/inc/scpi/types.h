@@ -387,7 +387,9 @@ extern "C" {
         SCPI_UNIT_YEAR,
         SCPI_UNIT_STROKES,
         SCPI_UNIT_POISE,
-        SCPI_UNIT_LITER
+        SCPI_UNIT_LITER,
+        SCPI_UNIT_DBV,
+        SCPI_UNIT_DBA
     };
     typedef enum _scpi_unit_t scpi_unit_t;
 
@@ -395,7 +397,9 @@ extern "C" {
     enum _scpi_unit_multipliers_t {
         SCPI_UNIT_MULTIPLIERS_NONE = 0,
         SCPI_UNIT_MULTIPLIERS_ALL,
-        SCPI_UNIT_MULTIPLIERS_MEGA /* all, but M is mega, for OHM and HZ */
+        SCPI_UNIT_MULTIPLIERS_MEGA, /* all, but M is mega, for OHM and HZ */
+        SCPI_UNIT_MULTIPLIERS_DB_AMPLITUDE, /* all after DB, e.g. DBUV for DBV, .mult must be 1 */
+        SCPI_UNIT_MULTIPLIERS_DB_POWER /* all after DB for DBW, the value is in dBm, .mult must be 1 */
     };
     typedef enum _scpi_unit_multipliers_t scpi_unit_multipliers_t;
 

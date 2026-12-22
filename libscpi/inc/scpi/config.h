@@ -193,6 +193,11 @@ extern "C" {
 #define USE_UNITS_POWER 1
 #endif
 
+/* Logarithmic units of voltage, current and power, e.g. DBUV, except DBM */
+#ifndef USE_UNITS_AMPLITUDE
+#define USE_UNITS_AMPLITUDE SYSTEM_TYPE
+#endif
+
 #ifndef USE_UNITS_FREQUENCY
 #define USE_UNITS_FREQUENCY 1
 #endif

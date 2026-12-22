@@ -47,6 +47,7 @@
 
 struct _unit_multiplier_t {
     const char * name;
+    int exponent;
     double mult;
 };
 typedef struct _unit_multiplier_t unit_multiplier_t;
@@ -55,20 +56,22 @@ typedef struct _unit_multiplier_t unit_multiplier_t;
  * multipliers IEEE 488.2-1992 tab 7-2
  */
 static const unit_multiplier_t unit_multipliers[] = {
-    {"EX", 1e18},
-    {"PE", 1e15},
-    {"T", 1e12},
-    {"G", 1e9},
-    {"MA", 1e6},
-    {"K", 1e3},
-    {"M", 1e-3},
-    {"U", 1e-6},
-    {"N", 1e-9},
-    {"P", 1e-12},
-    {"F", 1e-15},
-    {"A", 1e-18},
-    {NULL, 0},
+    {"EX", 18, 1e18},
+    {"PE", 15, 1e15},
+    {"T", 12, 1e12},
+    {"G", 9, 1e9},
+    {"MA", 6, 1e6},
+    {"K", 3, 1e3},
+    {"M", -3, 1e-3},
+    {"U", -6, 1e-6},
+    {"N", -9, 1e-9},
+    {"P", -12, 1e-12},
+    {"F", -15, 1e-15},
+    {"A", -18, 1e-18},
+    {NULL, 0, 0},
 };
+
+static const unit_multiplier_t no_multiplier = {"", 0, 1};
 
 /*
  * units definition IEEE 488.2-1992 tab 7-1
@@ -212,6 +215,17 @@ const scpi_unit_def_t scpi_units_def[] = {
     {/* name */ "DBMW", /* unit */ SCPI_UNIT_DBM, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
 #endif /* USE_UNITS_POWER  */
 
+#if USE_UNITS_AMPLITUDE
+    /* Logarithmic amplitude and power, SCPI-99 Vol.1 7.5.1, IEEE 488.2 7.7.3.4.2 */
+#if USE_UNITS_ELECTRIC
+    {/* name */ "DBV", /* unit */ SCPI_UNIT_DBV, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_DB_AMPLITUDE},
+    {/* name */ "DBA", /* unit */ SCPI_UNIT_DBA, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_DB_AMPLITUDE},
+#endif /* USE_UNITS_ELECTRIC */
+#if USE_UNITS_POWER
+    {/* name */ "DBW", /* unit */ SCPI_UNIT_DBM, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_DB_POWER},
+#endif /* USE_UNITS_POWER */
+#endif /* USE_UNITS_AMPLITUDE */
+
 #if USE_UNITS_RATIO
     /* Ratio */
     {/* name */ "DB", /* unit */ SCPI_UNIT_DECIBEL, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
@@ -279,18 +293,23 @@ static const scpi_unit_def_t * translateUnit(const scpi_unit_def_t * units, cons
     return NULL;
 }
 
+static scpi_bool_t isDecibel(const scpi_unit_def_t * unit) {
+    return (unit->multipliers == SCPI_UNIT_MULTIPLIERS_DB_AMPLITUDE) || (unit->multipliers == SCPI_UNIT_MULTIPLIERS_DB_POWER);
+}
+
 /**
- * Find unit with a multiplier
+ * Find unit with a multiplier, e.g. MV, or DBUV for DBV
  * @param units units patterns
  * @param unit text representation of unknown unit
  * @param len length of text representation
- * @param mult multiplier of the unit, including .mult of its definition
+ * @param multiplier multiplier found before the unit
  * @return pointer of related unit definition or NULL
  */
-static const scpi_unit_def_t * translateMultipliedUnit(const scpi_unit_def_t * units, const char * unit, size_t len, double * mult) {
+static const scpi_unit_def_t * translateMultipliedUnit(const scpi_unit_def_t * units, const char * unit, size_t len, const unit_multiplier_t ** multiplier) {
     const unit_multiplier_t * m;
     size_t mult_len;
     size_t name_len;
+    size_t start;
 
     if (units == NULL) {
         return NULL;
@@ -302,13 +321,15 @@ static const scpi_unit_def_t * translateMultipliedUnit(const scpi_unit_def_t * u
             continue;
         }
         mult_len = len - name_len;
-        if (!compareStr(unit + mult_len, name_len, units->name, name_len)) {
+        /* IEEE 488.2 7.7.3.4.2: the multiplier is after DB */
+        start = isDecibel(units) ? 2 : 0;
+        if (!compareStr(unit, start, units->name, start)
+                || !compareStr(unit + start + mult_len, name_len - start, units->name + start, name_len - start)) {
             continue;
         }
         for (m = unit_multipliers; m->name != NULL; m++) {
-            if (compareStr(unit, mult_len, m->name, strlen(m->name))) {
-                /* IEEE 488.2 tab 7-1: MOHM and MHZ are mega */
-                *mult = units->mult * (((units->multipliers == SCPI_UNIT_MULTIPLIERS_MEGA) && (m->mult == 1e-3)) ? 1e6 : m->mult);
+            if (compareStr(unit + start, mult_len, m->name, strlen(m->name))) {
+                *multiplier = m;
                 return units;
             }
         }
@@ -331,7 +352,8 @@ static const char * translateUnitInverse(const scpi_unit_def_t * units, const sc
     }
 
     for (i = 0; units[i].name != NULL; i++) {
-        if ((units[i].unit == unit) && (units[i].mult == 1)) {
+        /* DBW is not the name of dBm */
+        if ((units[i].unit == unit) && (units[i].mult == 1) && (units[i].multipliers != SCPI_UNIT_MULTIPLIERS_DB_POWER)) {
             return units[i].name;
         }
     }
@@ -350,7 +372,7 @@ static const char * translateUnitInverse(const scpi_unit_def_t * units, const sc
 static scpi_bool_t transformNumber(scpi_t * context, const char * unit, size_t len, scpi_number_t * value) {
     size_t s;
     const scpi_unit_def_t * unitDef;
-    double mult;
+    const unit_multiplier_t * multiplier = &no_multiplier;
     s = skipWhitespace(unit, len);
 
     if (s == len) {
@@ -366,10 +388,8 @@ static scpi_bool_t transformNumber(scpi_t * context, const char * unit, size_t l
 
     unitDef = translateUnit(context->units, unit + s, len - s);
 
-    if (unitDef != NULL) {
-        mult = unitDef->mult;
-    } else {
-        unitDef = translateMultipliedUnit(context->units, unit + s, len - s, &mult);
+    if (unitDef == NULL) {
+        unitDef = translateMultipliedUnit(context->units, unit + s, len - s, &multiplier);
     }
 
     if ((unitDef == NULL) || (unitDef->mult == 0)) {
@@ -377,7 +397,22 @@ static scpi_bool_t transformNumber(scpi_t * context, const char * unit, size_t l
         return FALSE;
     }
 
-    value->content.value *= mult;
+    switch (unitDef->multipliers) {
+        case SCPI_UNIT_MULTIPLIERS_DB_AMPLITUDE:
+            value->content.value += 20 * multiplier->exponent;
+            break;
+        case SCPI_UNIT_MULTIPLIERS_DB_POWER:
+            /* 1 W is 30 dBm */
+            value->content.value += 10 * multiplier->exponent + 30;
+            break;
+        case SCPI_UNIT_MULTIPLIERS_MEGA:
+            /* IEEE 488.2 tab 7-1: MOHM and MHZ are mega */
+            value->content.value *= unitDef->mult * ((multiplier->exponent == -3) ? 1e6 : multiplier->mult);
+            break;
+        default:
+            value->content.value *= unitDef->mult * multiplier->mult;
+            break;
+    }
     value->unit = unitDef->unit;
 
     return TRUE;
