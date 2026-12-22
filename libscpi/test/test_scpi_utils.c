@@ -396,6 +396,32 @@ static void test_doubleToStr() {
 #endif
 }
 
+static size_t strDecimalToUInt64(const char * str, size_t len, uint64_t * val, scpi_bool_t * negative, scpi_bool_t * overflow) {
+    scpi_decimal_t decimal;
+    size_t result = strToDecimal(str, len, &decimal);
+
+    *val = 0;
+    *negative = decimal.negative;
+    *overflow = (result > 0) && !decimalToUInt64(&decimal, val);
+    return result;
+}
+
+static size_t strToDouble(const char * str, size_t len, double * val) {
+    scpi_decimal_t decimal;
+    size_t result = strToDecimal(str, len, &decimal);
+
+    *val = decimalToDouble(&decimal);
+    return result;
+}
+
+static size_t strToFloat(const char * str, size_t len, float * val) {
+    double tmp;
+    size_t result = strToDouble(str, len, &tmp);
+
+    *val = doubleToFloat(tmp);
+    return result;
+}
+
 static void test_strDecimalToUInt64() {
     uint64_t val;
     scpi_bool_t negative;
@@ -418,6 +444,13 @@ static void test_strDecimalToUInt64() {
     TEST_STR_DECIMAL("18446744073709551614.5", 22, 22, UINT64_C(18446744073709551615), FALSE, FALSE);
     TEST_STR_DECIMAL("18446744073709551615.5", 22, 22, 0, FALSE, TRUE);
     TEST_STR_DECIMAL("18446744073709551616", 20, 20, 0, FALSE, TRUE);
+    TEST_STR_DECIMAL("18446744073709551616e-1", 23, 23, UINT64_C(1844674407370955162), FALSE, FALSE);
+    TEST_STR_DECIMAL("18446744073709551616e-20", 24, 24, 0, FALSE, FALSE);
+    TEST_STR_DECIMAL("1844674407370955162.4", 21, 21, UINT64_C(1844674407370955162), FALSE, FALSE);
+    TEST_STR_DECIMAL("1844674407370955162.5", 21, 21, UINT64_C(1844674407370955163), FALSE, FALSE);
+    TEST_STR_DECIMAL("184467440737095516155e-1", 24, 24, 0, FALSE, TRUE);
+    TEST_STR_DECIMAL("5e-1", 4, 4, 1, FALSE, FALSE);
+    TEST_STR_DECIMAL("49e-2", 5, 5, 0, FALSE, FALSE);
     TEST_STR_DECIMAL("1e20", 4, 4, 0, FALSE, TRUE);
     TEST_STR_DECIMAL("1e99999", 7, 7, 0, FALSE, TRUE);
 }
@@ -480,6 +513,7 @@ static void test_strToDouble() {
     TEST_STR_TO_DOUBLE_EXACT("2.2250738585072014E-308");
     TEST_STR_TO_DOUBLE_EXACT("1.7976931348623157e308");
     TEST_STR_TO_DOUBLE_EXACT("4.9e-324");
+    TEST_STR_TO_DOUBLE_EXACT("11844674407370955162E4");
     TEST_STR_TO_DOUBLE_EXACT("1e400");
     TEST_STR_TO_DOUBLE_EXACT("1e-400");
     TEST_STR_TO_DOUBLE_EXACT("9.9E37");

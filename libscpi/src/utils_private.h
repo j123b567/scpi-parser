@@ -59,13 +59,30 @@ extern "C" {
     };
     typedef enum _match_result_t match_result_t;
 
+    /* decimal numeric program data */
+    struct _scpi_decimal_t {
+        uint64_t mantissa;
+        /* power of ten of the mantissa */
+        long exponent;
+        /* exponent as written, without sign */
+        long exponent_value;
+        /* characters without leading zeros */
+        size_t mantissa_len;
+        scpi_bool_t negative;
+        /* first digit that does not fit to the mantissa, or 0 */
+        char next_digit;
+    };
+    typedef struct _scpi_decimal_t scpi_decimal_t;
+
+    size_t strToDecimal(const char * str, size_t len, scpi_decimal_t * decimal) LOCAL;
+    scpi_bool_t decimalToUInt64(const scpi_decimal_t * decimal, uint64_t * magnitude) LOCAL;
+    double decimalToDouble(const scpi_decimal_t * decimal) LOCAL;
+    float doubleToFloat(double val) LOCAL;
+
     char * strnpbrk(const char *str, size_t size, const char *set) LOCAL;
     scpi_bool_t compareStr(const char * str1, size_t len1, const char * str2, size_t len2) LOCAL;
     match_result_t compareStrAndNum(const char * str1, size_t len1, const char * str2, size_t len2, int32_t * num) LOCAL;
     size_t UInt64ToStrBaseSign(uint64_t val, char * str, size_t len, int8_t base, scpi_bool_t sign) LOCAL;
-    size_t strToFloat(const char * str, size_t len, float * val) LOCAL;
-    size_t strDecimalToUInt64(const char * str, size_t len, uint64_t * magnitude, scpi_bool_t * negative, scpi_bool_t * overflow) LOCAL;
-    size_t strToDouble(const char * str, size_t len, double * val) LOCAL;
     scpi_bool_t locateText(const char * str1, size_t len1, const char ** str2, size_t * len2) LOCAL;
     scpi_bool_t locateStr(const char * str1, size_t len1, const char ** str2, size_t * len2) LOCAL;
     scpi_bool_t isWhiteSpace(int c) LOCAL;

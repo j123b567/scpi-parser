@@ -799,34 +799,15 @@ scpi_bool_t SCPI_ParamIsNumber(scpi_parameter_t * parameter, scpi_bool_t suffixA
 }
 
 /* IEEE 488.2 7.7.2.4.1 */
-static scpi_bool_t ParamDecimalWithinLimits(scpi_t * context, scpi_parameter_t * parameter) {
-    const char * str = parameter->ptr;
-    size_t len = parameter->len;
-    size_t i = 0;
-    size_t mantissa_len = 0;
-    long exponent = 0;
-
-    while (i < len && (isWhiteSpace(str[i]) || str[i] == '+' || str[i] == '-')) {
-        i++;
+static scpi_bool_t ParamToDecimal(scpi_t * context, scpi_parameter_t * parameter, scpi_decimal_t * decimal) {
+    if (strToDecimal(parameter->ptr, parameter->len, decimal) == 0) {
+        return FALSE;
     }
-    while (i < len && str[i] == '0') {
-        i++;
-    }
-    for (; i < len && (str[i] == '.' || (str[i] >= '0' && str[i] <= '9')); i++) {
-        mantissa_len++;
-    }
-    while (i < len && (isWhiteSpace(str[i]) || str[i] == 'e' || str[i] == 'E' || str[i] == '+' || str[i] == '-')) {
-        i++;
-    }
-    for (; i < len && str[i] >= '0' && str[i] <= '9' && exponent <= 32000; i++) {
-        exponent = exponent * 10 + (str[i] - '0');
-    }
-
-    if (mantissa_len > 255) {
+    if (decimal->mantissa_len > 255) {
         SCPI_ErrorPush(context, SCPI_ERROR_TOO_MANY_DIGITS);
         return FALSE;
     }
-    if (exponent > 32000) {
+    if (decimal->exponent_value > 32000) {
         SCPI_ErrorPush(context, SCPI_ERROR_EXPONENT_TOO_LONG);
         return FALSE;
     }
@@ -852,22 +833,41 @@ static scpi_bool_t ParamNondecimalToUInt64(scpi_t * context, scpi_parameter_t * 
 }
 
 static scpi_bool_t ParamDecimalToUInt64(scpi_t * context, scpi_parameter_t * parameter, uint64_t * value, uint64_t max_positive, uint64_t max_negative) {
+    scpi_decimal_t decimal;
     uint64_t magnitude;
-    scpi_bool_t negative;
-    scpi_bool_t overflow;
 
-    if (!ParamDecimalWithinLimits(context, parameter)) {
+    if (!ParamToDecimal(context, parameter, &decimal)) {
         return FALSE;
     }
-    if (strDecimalToUInt64(parameter->ptr, parameter->len, &magnitude, &negative, &overflow) == 0) {
-        return FALSE;
-    }
-    if (overflow || magnitude > (negative ? max_negative : max_positive)) {
+    if (!decimalToUInt64(&decimal, &magnitude) || magnitude > (decimal.negative ? max_negative : max_positive)) {
         SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
         return FALSE;
     }
-    *value = negative ? 0 - magnitude : magnitude;
+    *value = decimal.negative ? 0 - magnitude : magnitude;
     return TRUE;
+}
+
+/**
+ * Convert parameter to integer
+ * @param context
+ * @param parameter
+ * @param value result, two's complement if negative
+ * @param max maximum of the unsigned type
+ * @param sign
+ * @return TRUE if succesful
+ */
+static scpi_bool_t ParamToInteger(scpi_t * context, scpi_parameter_t * parameter, uint64_t * value, uint64_t max, scpi_bool_t sign) {
+    switch (parameter->type) {
+        case SCPI_TOKEN_HEXNUM:
+        case SCPI_TOKEN_OCTNUM:
+        case SCPI_TOKEN_BINNUM:
+            return ParamNondecimalToUInt64(context, parameter, value, max);
+        case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
+        case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
+            return ParamDecimalToUInt64(context, parameter, value, sign ? max >> 1 : max, sign ? (max >> 1) + 1 : 0);
+        default:
+            return FALSE;
+    }
 }
 
 /**
@@ -885,26 +885,11 @@ static scpi_bool_t ParamSignToUInt32(scpi_t * context, scpi_parameter_t * parame
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
         return FALSE;
     }
-
-    switch (parameter->type) {
-        case SCPI_TOKEN_HEXNUM:
-        case SCPI_TOKEN_OCTNUM:
-        case SCPI_TOKEN_BINNUM:
-            if (ParamNondecimalToUInt64(context, parameter, &value64, 0xFFFFFFFFUL)) {
-                *value = (uint32_t) value64;
-                return TRUE;
-            }
-            return FALSE;
-        case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
-        case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
-            if (ParamDecimalToUInt64(context, parameter, &value64, sign ? 0x7FFFFFFFUL : 0xFFFFFFFFUL, sign ? 0x80000000UL : 0)) {
-                *value = (uint32_t) value64;
-                return TRUE;
-            }
-            return FALSE;
-        default:
-            return FALSE;
+    if (!ParamToInteger(context, parameter, &value64, 0xFFFFFFFFUL, sign)) {
+        return FALSE;
     }
+    *value = (uint32_t) value64;
+    return TRUE;
 }
 
 /**
@@ -916,23 +901,11 @@ static scpi_bool_t ParamSignToUInt32(scpi_t * context, scpi_parameter_t * parame
  * @return TRUE if succesful
  */
 static scpi_bool_t ParamSignToUInt64(scpi_t * context, scpi_parameter_t * parameter, uint64_t * value, scpi_bool_t sign) {
-
     if (!value) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
         return FALSE;
     }
-
-    switch (parameter->type) {
-        case SCPI_TOKEN_HEXNUM:
-        case SCPI_TOKEN_OCTNUM:
-        case SCPI_TOKEN_BINNUM:
-            return ParamNondecimalToUInt64(context, parameter, value, (uint64_t) -1);
-        case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
-        case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
-            return ParamDecimalToUInt64(context, parameter, value, sign ? (uint64_t) -1 >> 1 : (uint64_t) -1, sign ? ((uint64_t) -1 >> 1) + 1 : 0);
-        default:
-            return FALSE;
-    }
+    return ParamToInteger(context, parameter, value, (uint64_t) -1, sign);
 }
 
 /**
@@ -990,6 +963,7 @@ scpi_bool_t SCPI_ParamToFloat(scpi_t * context, scpi_parameter_t * parameter, fl
     scpi_bool_t result;
     uint32_t valint;
     float val;
+    scpi_decimal_t decimal;
 
     if (!value) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
@@ -1007,8 +981,10 @@ scpi_bool_t SCPI_ParamToFloat(scpi_t * context, scpi_parameter_t * parameter, fl
             break;
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
-            result = ParamDecimalWithinLimits(context, parameter)
-                    && strToFloat(parameter->ptr, parameter->len, &val) > 0;
+            result = ParamToDecimal(context, parameter, &decimal);
+            if (result) {
+                val = doubleToFloat(decimalToDouble(&decimal));
+            }
             /* SCPI-99 7.2 */
             if (result && (val > (float) SCPI_STD_INFINITY || val < -(float) SCPI_STD_INFINITY)) {
                 SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
@@ -1035,6 +1011,7 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
     scpi_bool_t result;
     uint64_t valint;
     double val;
+    scpi_decimal_t decimal;
 
     if (!value) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
@@ -1052,8 +1029,10 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
             break;
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
-            result = ParamDecimalWithinLimits(context, parameter)
-                    && strToDouble(parameter->ptr, parameter->len, &val) > 0;
+            result = ParamToDecimal(context, parameter, &decimal);
+            if (result) {
+                val = decimalToDouble(&decimal);
+            }
             /* SCPI-99 7.2 */
             if (result && (val > SCPI_STD_INFINITY || val < -SCPI_STD_INFINITY)) {
                 SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
@@ -1397,8 +1376,7 @@ scpi_bool_t SCPI_ParamBool(scpi_t * context, scpi_bool_t * value, scpi_bool_t ma
     scpi_parameter_t param;
     int32_t intval;
     uint64_t magnitude;
-    scpi_bool_t negative;
-    scpi_bool_t overflow;
+    scpi_decimal_t decimal;
 
     if (!value) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
@@ -1409,11 +1387,10 @@ scpi_bool_t SCPI_ParamBool(scpi_t * context, scpi_bool_t * value, scpi_bool_t ma
 
     if (result) {
         if (param.type == SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA) {
-            if (!ParamDecimalWithinLimits(context, &param)) {
+            if (!ParamToDecimal(context, &param, &decimal)) {
                 return FALSE;
             }
-            strDecimalToUInt64(param.ptr, param.len, &magnitude, &negative, &overflow);
-            *value = (magnitude != 0 || overflow) ? TRUE : FALSE;
+            *value = (!decimalToUInt64(&decimal, &magnitude) || magnitude != 0) ? TRUE : FALSE;
         } else {
             result = SCPI_ParamToChoice(context, &param, scpi_bool_def, &intval);
             if (result) {
