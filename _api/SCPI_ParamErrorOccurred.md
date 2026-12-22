@@ -1,6 +1,7 @@
 ---
 title: SCPI_ParamErrorOccurred()
-category: parameters
+category: parameters_ex
+order: 210
 ---
 
 ```c
@@ -9,19 +10,18 @@ SCPI_ParamErrorOccurred(
     scpi_t * context);
 ```
 
-This function detects, if there was an error during handling of parameter. This function can detect only one error. You should stop processing of parameters, if result of this function is `TRUE`.
-
+Return `TRUE` if an error was reported since the start of the current command. Use it to distinguish a missing optional parameter from an invalid one.
 
 Usage example
 ---
 
 ```c
-int32_t value
-if (!SCPI_ParamInt(context, &value, FALSE)) {
+int32_t value;
+
+if (!SCPI_ParamInt32(context, &value, FALSE)) {
     if (SCPI_ParamErrorOccurred(context)) {
-        // error during processing of parameter
-        return SCPI_RES_ERR;   
+        return SCPI_RES_ERR; /* invalid parameter */
     }
-    // not a real error, i.e. optional parameter is missing, continue    
+    value = 10; /* missing parameter, use default */
 }
 ```

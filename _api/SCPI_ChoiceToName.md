@@ -1,6 +1,7 @@
 ---
 title: SCPI_ChoiceToName()
 category: parameters_ex
+order: 300
 ---
 
 ```c
@@ -11,28 +12,17 @@ SCPI_ChoiceToName(
     const char ** text);
 ```
 
+Find the first option with the given `tag` and store its name in `text`. The name is the pattern from the list, e.g. `IMMediate`. Return `FALSE` if the tag is not found.
+
+Use [`SCPI_ResultChoice()`]({{ site.baseurl }}/api/SCPI_ResultChoice) to write the name as a response.
+
 Usage example
 ---
 
 ```c
-scpi_bool_t res;
-scpi_parameter_t param;
-int32_t value = 0;
-const char * text;
+const char * name;
 
-scpi_choice_def_t bool_options[] = {
-    {"OFF", 0},
-    {"ON", 1},
-    SCPI_CHOICE_LIST_END /* termination of option list */
-};
-
-res = SCPI_Parameter(context, &param, FALSE);
-
-if (res && param.type == SCPI_TOKEN_PROGRAM_MNEMONIC) {
-    if (SCPI_ParamToChoice(context, &param, bool_options, &value)) {
-        SCPI_ChoiceToName(bool_options, value, &text);
-        
-        printf("choosen value: %s\n", text);
-    }
+if (SCPI_ChoiceToName(trigger_source, 6, &name)) {
+    printf("%s\n", name); /* IMMediate */
 }
 ```

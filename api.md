@@ -6,12 +6,45 @@ order: 20
 
 {% assign pages_list = site.api | sort:"order" %}
 
-Parameters handling
+Reading parameters
 -------
 
 <ul>
 {% for p in pages_list %}
   {% if p.category == "parameters" %}
+  <li><a href="{{ site.baseurl }}{{ p.url }}">{{ p.title }}</a></li>
+  {% endif %}
+{% endfor %}
+</ul>
+
+Reading arrays
+-------
+
+<ul>
+{% for p in pages_list %}
+  {% if p.category == "parameters_array" %}
+  <li><a href="{{ site.baseurl }}{{ p.url }}">{{ p.title }}</a></li>
+  {% endif %}
+{% endfor %}
+</ul>
+
+Extended parameters handling
+-------
+
+<ul>
+{% for p in pages_list %}
+  {% if p.category == "parameters_ex" %}
+  <li><a href="{{ site.baseurl }}{{ p.url }}">{{ p.title }}</a></li>
+  {% endif %}
+{% endfor %}
+</ul>
+
+Handling expressions
+-------
+
+<ul>
+{% for p in pages_list %}
+  {% if p.category == "expressions" %}
   <li><a href="{{ site.baseurl }}{{ p.url }}">{{ p.title }}</a></li>
   {% endif %}
 {% endfor %}
@@ -39,34 +72,12 @@ Generating results as array
 {% endfor %}
 </ul>
 
-Helper function for generating results
+Helper functions for generating results
 -------
 
 <ul>
 {% for p in pages_list %}
   {% if p.category == "results_helper" %}
-  <li><a href="{{ site.baseurl }}{{ p.url }}">{{ p.title }}</a></li>
-  {% endif %}
-{% endfor %}
-</ul>
-
-Handling expressions
--------
-
-<ul>
-{% for p in pages_list %}
-  {% if p.category == "expressions" %}
-  <li><a href="{{ site.baseurl }}{{ p.url }}">{{ p.title }}</a></li>
-  {% endif %}
-{% endfor %}
-</ul>
-
-Extended parameters handling
--------
-
-<ul>
-{% for p in pages_list %}
-  {% if p.category == "parameters_ex" %}
   <li><a href="{{ site.baseurl }}{{ p.url }}">{{ p.title }}</a></li>
   {% endif %}
 {% endfor %}
@@ -105,7 +116,7 @@ Errors handling
 {% endfor %}
 </ul>
 
-IEEE 488 registers handling
+Status registers handling
 -------
 
 <ul>
@@ -115,3 +126,5 @@ IEEE 488 registers handling
   {% endif %}
 {% endfor %}
 </ul>
+
+Callbacks for commands required by the standards, e.g. `SCPI_CoreIdnQ`, are listed in [Standard commands]({{ site.baseurl }}/basic/standard).

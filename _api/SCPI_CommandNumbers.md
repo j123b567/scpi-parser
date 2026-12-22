@@ -1,6 +1,7 @@
 ---
 title: SCPI_CommandNumbers()
 category: commands
+order: 750
 ---
 
 ```c
@@ -8,60 +9,30 @@ scpi_bool_t
 SCPI_CommandNumbers(
     scpi_t * context,
     int32_t * numbers,
-    size_t len);
+    size_t len,
+    int32_t default_value);
 ```
 
+Get numeric suffixes of the current command, e.g. 3 for `OUTPut3:FREQuency` and the pattern `OUTPut#:FREQuency`.
 
-This function implements handling of "SCPI-99:6.2.5.2 Multiple Identical Capabilities". In the command pattern, you should specify, where are numbers allowed. In the callback, just call `SCPI_CommandNumbers()` and it will fill provided array by real numbers.
+`numbers` is an array filled with one number for each `#` in the pattern, `len` is its size. A keyword without a number and an omitted optional keyword give `default_value`. Use 1 for the SCPI default, or e.g. -1 to detect that the number was not entered.
 
-`numbers` is provided array, that will be filled with numbers.
+The range of numbers must be checked by the callback. Report -114 `SCPI_ERROR_HEADER_SUFFIX_OUTOFRANGE` if it is wrong. Numbers that do not fit into `int32_t` are rejected by the library.
 
-`len` is length of provided array.
-
-Order and count of numbers is always the same for one pattern, even if the number is not typed - e.g. `OUT:FREQ` is the same as `OUT1:FREQ` and result will be array of one element which will be `1`.
-
-There are few examples of command patterns:
-
-- `OUTPut#:FREQuency`
-- `SENSe#[:CHANnel]:FUNCtion:RESult:IND?`
-- `OUTPut#:MODulation#:FM#`
+Returns `FALSE` if there is no current command.
 
 Usage example
 ---
-Example is extracted from [`scpi-def.c`](https://github.com/j123b567/scpi-parser/blob/master/examples/common/scpi-def.c)
 
-pattern:
-
-~~~~c
-{.pattern = "TEST#:NUMbers#", .callback = TEST_Numbers,},
-~~~~
-
-callback:
-
-~~~~c
+```c
+/* {.pattern = "TEST#:NUMbers#", .callback = TEST_Numbers} */
 static scpi_result_t TEST_Numbers(scpi_t * context) {
     int32_t numbers[2];
 
-    SCPI_CommandNumbers(context, numbers, 2);
-
-    fprintf(stderr, "TEST numbers %d %d\r\n", numbers[0], numbers[1]);
-
+    SCPI_CommandNumbers(context, numbers, 2, 1);
+    /* TEST2:NUM3 gives 2, 3
+     * TEST:NUM3  gives 1, 3
+     * TEST:NUM   gives 1, 1 */
     return SCPI_RES_OK;
 }
-~~~~
-
-Because there are two `#` in pattern, expected size of `numbers` array is `2` and third parameter of `SCPI_CommandNumbers` is also `2`.
-
-You can use [interactive command line demo](https://github.com/j123b567/scpi-parser/tree/master/examples/test-interactive) and you will get:
-
-~~~~
-TEST2:NUM3
-> TEST numbers 2 3
-
-TEST:NUM3
-> TEST numbers 1 3
-
-TEST:NUM
-> TEST numbers 1 1
-~~~~
-
+```

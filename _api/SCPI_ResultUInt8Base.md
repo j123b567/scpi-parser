@@ -1,6 +1,7 @@
 ---
 title: SCPI_ResultUInt8Base()
 category: results
+order: 330
 ---
 
 ```c
@@ -10,3 +11,5 @@ SCPI_ResultUInt8Base(
     uint8_t val,
     int8_t base);
 ```
+
+Write unsigned 8 bit integer in given `base`: 2 (`#B101`), 8 (`#Q17`), 10 or 16 (`#HFF`). Any other base is handled as 10. Returns number of bytes written.

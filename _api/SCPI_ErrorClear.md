@@ -1,6 +1,7 @@
 ---
 title: SCPI_ErrorClear()
 category: errors
+order: 880
 ---
 
 ```c
@@ -9,4 +10,4 @@ SCPI_ErrorClear(
     scpi_t * context);
 ```
 
-Clear all errors in the queue;
+Remove all errors from the queue.

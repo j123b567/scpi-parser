@@ -1,6 +1,7 @@
 ---
 title: SCPI_Parameter()
 category: parameters_ex
+order: 190
 ---
 
 ```c
@@ -11,48 +12,42 @@ SCPI_Parameter(
     scpi_bool_t mandatory);
 ```
 
-This function is for universal processing of parameters. It doesn't do any cnversions. It is used in all `SCPI_ParamXYZ()` functions so for basic usage, you can prefere these functions. If you need some special processing of parameter, which can be for example integer, mnemonic or expression, you need to define your own processing functions. 
+Read next parameter without any conversion. All `SCPI_ParamXYZ()` functions are based on it. Use it for parameters that can have more types.
 
-Next parameter is stored in `parameter` structure.
+If the parameter is missing, the result is `FALSE`. With `mandatory` set to `TRUE`, error -109 "Missing parameter" is also reported. Use [`SCPI_ParamErrorOccurred()`]({{ site.baseurl }}/api/SCPI_ParamErrorOccurred) to distinguish a missing optional parameter from an error.
 
-If `mandatory` is `TRUE` and parameter is missing, SCPI error -109, "Missing parameter" is also generated for this.
-
-Parameter description
+Fields of `scpi_parameter_t`
 ---
 
-`scpi_parameter_t` type has this fields
+* `type` - type of the parameter, one of
+  * `SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA` - `10.5`
+  * `SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX` - `10.5 V`
+  * `SCPI_TOKEN_HEXNUM`, `SCPI_TOKEN_OCTNUM`, `SCPI_TOKEN_BINNUM` - `#HFF`, without the prefix `#H`
+  * `SCPI_TOKEN_PROGRAM_MNEMONIC` - `MINimum`
+  * `SCPI_TOKEN_SINGLE_QUOTE_PROGRAM_DATA`, `SCPI_TOKEN_DOUBLE_QUOTE_PROGRAM_DATA` - `"text"`, with quotes
+  * `SCPI_TOKEN_ARBITRARY_BLOCK_PROGRAM_DATA` - `#12AB`, only the data `AB`
+  * `SCPI_TOKEN_PROGRAM_EXPRESSION` - `(1,2:5)`, with parentheses
+* `ptr` - pointer to the input buffer, not NUL terminated, valid only in the command callback
+* `len` - length of the parameter
 
-* `type` is type of the parameter. List of available values are in `scpi_token_type_t`. Relevant values for this functions are
-  * `SCPI_TOKEN_HEXNUM`
-  * `SCPI_TOKEN_OCTNUM`
-  * `SCPI_TOKEN_BINNUM`
-  * `SCPI_TOKEN_PROGRAM_MNEMONIC`
-  * `SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA`
-  * `SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX`
-  * `SCPI_TOKEN_ARBITRARY_BLOCK_PROGRAM_DATA`
-  * `SCPI_TOKEN_SINGLE_QUOTE_PROGRAM_DATA`
-  * `SCPI_TOKEN_DOUBLE_QUOTE_PROGRAM_DATA`
-  * `SCPI_TOKEN_PROGRAM_EXPRESSION`
-* `ptr` is pointer to input buffer where this parameter resists. It is *not* NULL terminated.
-* `len` is length of this parameter
-
-It is possible to use functions [`SCPI_ParamIsNumber()`]({{ site.baseurl }}/api/scpi_paramisnumber), [`SCPI_ParamToInt()`]({{ site.baseurl }}/api/scpi_paramtoint), [`SCPI_ParamToUnsignedInt()`]({{ site.baseurl }}/api/scpi_paramtounsignedint), [`SCPI_ParamToDouble()`]({{ site.baseurl }}/api/scpi_paramtodouble), [`SCPI_ParamToChoice()`]({{ site.baseurl }}/api/scpi_paramtochoice) for further processing of parameter.
+Convert the parameter by [`SCPI_ParamToInt32()`]({{ site.baseurl }}/api/SCPI_ParamToInt32), [`SCPI_ParamToUInt32()`]({{ site.baseurl }}/api/SCPI_ParamToUInt32), [`SCPI_ParamToInt64()`]({{ site.baseurl }}/api/SCPI_ParamToInt64), [`SCPI_ParamToUInt64()`]({{ site.baseurl }}/api/SCPI_ParamToUInt64), [`SCPI_ParamToFloat()`]({{ site.baseurl }}/api/SCPI_ParamToFloat), [`SCPI_ParamToDouble()`]({{ site.baseurl }}/api/SCPI_ParamToDouble), [`SCPI_ParamToChoice()`]({{ site.baseurl }}/api/SCPI_ParamToChoice), or read a list by [`SCPI_ExprNumericListEntry()`]({{ site.baseurl }}/api/SCPI_ExprNumericListEntry) and [`SCPI_ExprChannelListEntry()`]({{ site.baseurl }}/api/SCPI_ExprChannelListEntry).
 
 Usage example
 ---
 
 ```c
-scpi_bool_t res;
-scpi_parameter_t param1;
-uint32_t value = 0;
+/* accepts integer or AUTO */
+scpi_parameter_t param;
+int32_t value;
 
-res = SCPI_Parameter(context, &param1, FALSE);
-
-if (res) {
-    if (param.type == SCPI_TOKEN_PROGRAM_EXPRESSION) {
-        if (strncpy(param.ptr, "(1)", param.len)) {
-            value = 1;
-        }
+if (!SCPI_Parameter(context, &param, TRUE)) {
+    return SCPI_RES_ERR;
+}
+if (SCPI_ParamIsNumber(&param, FALSE)) {
+    if (!SCPI_ParamToInt32(context, &param, &value)) {
+        return SCPI_RES_ERR;
     }
+} else if (!SCPI_ParamToChoice(context, &param, auto_options, &value)) {
+    return SCPI_RES_ERR;
 }
 ```

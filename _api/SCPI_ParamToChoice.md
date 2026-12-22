@@ -1,6 +1,7 @@
 ---
 title: SCPI_ParamToChoice()
 category: parameters_ex
+order: 290
 ---
 
 ```c
@@ -12,23 +13,8 @@ SCPI_ParamToChoice(
     int32_t * value);
 ```
 
-Usage example
----
+Find character data read by [`SCPI_Parameter()`]({{ site.baseurl }}/api/SCPI_Parameter) in the list `options` and store the tag of the matching option in `value`.
 
-```c
-scpi_bool_t res;
-scpi_parameter_t param;
-int32_t value = 0;
+Unknown name gives -224 "Illegal parameter value", other types -104 "Data type error".
 
-scpi_choice_def_t bool_options[] = {
-    {"OFF", 0},
-    {"ON", 1},
-    SCPI_CHOICE_LIST_END /* termination of option list */
-};
-
-res = SCPI_Parameter(context, &param, FALSE);
-
-if (res && param.type == SCPI_TOKEN_PROGRAM_MNEMONIC) {
-    SCPI_ParamToChoice(context, &param, bool_options, &value);
-}
-```
+See [`SCPI_ParamChoice()`]({{ site.baseurl }}/api/SCPI_ParamChoice) for an example of the list.

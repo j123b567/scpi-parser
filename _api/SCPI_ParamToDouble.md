@@ -1,6 +1,7 @@
 ---
 title: SCPI_ParamToDouble()
 category: parameters_ex
+order: 280
 ---
 
 ```c
@@ -11,21 +12,10 @@ SCPI_ParamToDouble(
     double * value);
 ```
 
-Usage example
----
+Convert parameter read by [`SCPI_Parameter()`]({{ site.baseurl }}/api/SCPI_Parameter) to floating point (64 bit) number.
 
-```c
-scpi_bool_t res;
-scpi_parameter_t param1;
-double value = 0;
+Values beyond ±9.9E+37 give -222 "Data out of range".
 
-res = SCPI_Parameter(context, &param1, FALSE);
+A suffix is ignored. If the parameter is not a number, the result is `FALSE` and *no error is reported*, so check the type by [`SCPI_ParamIsNumber()`]({{ site.baseurl }}/api/SCPI_ParamIsNumber) first.
 
-if (res) {
-    // Is parameter a number without suffix?
-    if (SCPI_ParamIsNumber(&param1, FALSE) {
-        // Convert parameter to double. Result is in value.
-        SCPI_ParamToDouble(context, &param1, &value);
-    }
-}
-```
+See [`SCPI_Parameter()`]({{ site.baseurl }}/api/SCPI_Parameter) for an example.

@@ -1,20 +1,23 @@
 ---
 title: SCPI_Input()
 category: parser
+order: 810
 ---
 
 ```c
-int
+scpi_bool_t
 SCPI_Input(
     scpi_t * context,
     const char * data,
-    int len)
+    int len);
 ```
 
-This function feeds the parser with chunks of input data. Empty length mean end of message/message timeout. There is no need to handle end of message. This function can do it for you.
+Process `len` bytes of received data. Data can be split at any position. Each command is executed as soon as its terminator (`;` or LF) arrives.
 
-It is computionally intensive function. It can work to feed it character by character but it is not optimal. This function runs lexical analysis to search for the end of the message.
+Call it with `len` 0 to signal the end of message (END), e.g. for a message without LF or after a timeout. The rest of the input is then executed.
 
-See also
----
-[`SCPI_Parse()`]({{ site.baseurl }}/api/SCPI_Parse)
+Returns `FALSE` if any command failed or some data were discarded. All errors are also in the error queue.
+
+The input buffer must hold the header path and one command with its parameters. Longer input gives -363 "Input buffer overrun" and the rest of the message is discarded.
+
+See [Input processing]({{ site.baseurl }}/basic/input), [`SCPI_InputClear()`]({{ site.baseurl }}/api/SCPI_InputClear) and [`SCPI_Parse()`]({{ site.baseurl }}/api/SCPI_Parse).
