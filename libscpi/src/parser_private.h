@@ -44,6 +44,8 @@
 extern "C" {
 #endif
 
+    scpi_bool_t paramToDecimal(scpi_t * context, const scpi_parameter_t * parameter, scpi_decimal_t * decimal) LOCAL;
+
 #ifdef	__cplusplus
 }
 #endif

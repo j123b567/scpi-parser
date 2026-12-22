@@ -957,7 +957,7 @@ scpi_bool_t SCPI_ParamIsNumber(scpi_parameter_t * parameter, scpi_bool_t suffixA
 }
 
 /* IEEE 488.2 7.7.2.4.1 */
-static scpi_bool_t ParamToDecimal(scpi_t * context, scpi_parameter_t * parameter, scpi_decimal_t * decimal) {
+scpi_bool_t paramToDecimal(scpi_t * context, const scpi_parameter_t * parameter, scpi_decimal_t * decimal) {
     if (strToDecimal(parameter->ptr, parameter->len, decimal) == 0) {
         return FALSE;
     }
@@ -994,7 +994,7 @@ static scpi_bool_t ParamDecimalToUInt64(scpi_t * context, scpi_parameter_t * par
     scpi_decimal_t decimal;
     uint64_t magnitude;
 
-    if (!ParamToDecimal(context, parameter, &decimal)) {
+    if (!paramToDecimal(context, parameter, &decimal)) {
         return FALSE;
     }
     if (!decimalToUInt64(&decimal, &magnitude) || magnitude > (decimal.negative ? max_negative : max_positive)) {
@@ -1139,7 +1139,7 @@ scpi_bool_t SCPI_ParamToFloat(scpi_t * context, scpi_parameter_t * parameter, fl
             break;
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
-            result = ParamToDecimal(context, parameter, &decimal);
+            result = paramToDecimal(context, parameter, &decimal);
             if (result) {
                 val = doubleToFloat(decimalToDouble(&decimal));
             }
@@ -1187,7 +1187,7 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
             break;
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
-            result = ParamToDecimal(context, parameter, &decimal);
+            result = paramToDecimal(context, parameter, &decimal);
             if (result) {
                 val = decimalToDouble(&decimal);
             }
@@ -1545,7 +1545,7 @@ scpi_bool_t SCPI_ParamBool(scpi_t * context, scpi_bool_t * value, scpi_bool_t ma
 
     if (result) {
         if (param.type == SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA) {
-            if (!ParamToDecimal(context, &param, &decimal)) {
+            if (!paramToDecimal(context, &param, &decimal)) {
                 return FALSE;
             }
             *value = (!decimalToUInt64(&decimal, &magnitude) || magnitude != 0) ? TRUE : FALSE;
