@@ -107,6 +107,20 @@ The number of parameters can be checked before the callback is called, compile w
 <tr><td>Character data<td><code>MINimum</code>, <code>DEFault</code>, <code>INFinity</code></tr>
 </table>
 
+`SCPI_ParamNumber` returns the value in the basic unit, e.g. `1.5 KOHM` as 1500 and `SCPI_UNIT_OHM`. Units are defined by the table passed to `SCPI_Init`, e.g. `scpi_units_def`, or your own. Multipliers can be allowed for each unit, a unit without them is accepted only as written:
+```c
+const scpi_unit_def_t my_units[] = {
+    {"V", SCPI_UNIT_VOLT, 1, SCPI_UNIT_MULTIPLIERS_ALL},   /* also MV, UV, KV, ... */
+    {"HZ", SCPI_UNIT_HERTZ, 1, SCPI_UNIT_MULTIPLIERS_MEGA}, /* MHZ is mega */
+    {"MIN", SCPI_UNIT_SECOND, 60, SCPI_UNIT_MULTIPLIERS_NONE},
+    SCPI_UNITS_LIST_END
+};
+```
+
+Logarithmic units are not converted to linear ones, only to the basic reference: `50 DBUV` is -70 and `SCPI_UNIT_DBV`, `0 DBW` is 30 and `SCPI_UNIT_DBM`. They are enabled by `USE_UNITS_AMPLITUDE`, except `DBM`. The option is off by default on bare metal; set it if your instrument uses logarithmic units, SCPI-99 requires to accept all of them.
+
+The same option enables peak, peak-to-peak and RMS amplitude of voltage and current (SCPI-99 Vol. 1, 7.5.1). They are separate units: `2 MVPP` is 0.002 and `SCPI_UNIT_VOLT_PP`. Always check the returned unit and report `SCPI_ERROR_INVALID_SUFFIX` if the command does not support it.
+
 The accepted syntax is described in [doc/scpi.abnf](doc/scpi.abnf).
 
 **Input processing**

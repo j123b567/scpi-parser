@@ -387,16 +387,42 @@ extern "C" {
         SCPI_UNIT_YEAR,
         SCPI_UNIT_STROKES,
         SCPI_UNIT_POISE,
-        SCPI_UNIT_LITER
+        SCPI_UNIT_LITER,
+        SCPI_UNIT_DBV,
+        SCPI_UNIT_DBA,
+        SCPI_UNIT_VOLT_PK,
+        SCPI_UNIT_VOLT_PP,
+        SCPI_UNIT_VOLT_RMS,
+        SCPI_UNIT_AMPER_PK,
+        SCPI_UNIT_AMPER_PP,
+        SCPI_UNIT_AMPER_RMS,
+        SCPI_UNIT_DBV_PK,
+        SCPI_UNIT_DBV_PP,
+        SCPI_UNIT_DBV_RMS,
+        SCPI_UNIT_DBA_PK,
+        SCPI_UNIT_DBA_PP,
+        SCPI_UNIT_DBA_RMS
     };
     typedef enum _scpi_unit_t scpi_unit_t;
+
+    /* multipliers (IEEE 488.2 7.7.3.4.3) allowed before the name of a unit */
+    enum _scpi_unit_multipliers_t {
+        SCPI_UNIT_MULTIPLIERS_NONE = 0,
+        SCPI_UNIT_MULTIPLIERS_ALL,
+        SCPI_UNIT_MULTIPLIERS_MEGA, /* all, but M is mega, for OHM and HZ */
+        SCPI_UNIT_MULTIPLIERS_DB_AMPLITUDE, /* all after DB, e.g. DBUV for DBV, .mult must be 1 */
+        SCPI_UNIT_MULTIPLIERS_DB_POWER /* all after DB for DBW, the value is in dBm, .mult must be 1 */
+    };
+    typedef enum _scpi_unit_multipliers_t scpi_unit_multipliers_t;
 
     struct _scpi_unit_def_t {
         const char * name;
         scpi_unit_t unit;
+        /* 0 to reject the name, e.g. if it is also another unit with a multiplier */
         double mult;
+        scpi_unit_multipliers_t multipliers;
     };
-#define SCPI_UNITS_LIST_END       {NULL, SCPI_UNIT_NONE, 0}
+#define SCPI_UNITS_LIST_END       {NULL, SCPI_UNIT_NONE, 0, SCPI_UNIT_MULTIPLIERS_NONE}
     typedef struct _scpi_unit_def_t scpi_unit_def_t;
 
     enum _scpi_special_number_t {

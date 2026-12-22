@@ -1767,6 +1767,138 @@ static void testChannelList(void) {
     CU_ASSERT_EQUAL(errCode.error_code, expected_error_code);                           \
 }
 
+/* number with a unit, compared with relative tolerance */
+static void testUnit(const char * data, double expected_value, scpi_unit_t expected_unit) {
+    scpi_number_t value;
+
+    SCPI_CoreCls(&scpi_context);
+    scpi_context.input_count = 0;
+    paramData(data, strlen(data));
+    if (!SCPI_ParamNumber(&scpi_context, scpi_special_numbers_def, &value, TRUE)
+            || value.special || (value.unit != expected_unit)
+            || (fabs(value.content.value - expected_value) > fabs(expected_value) * 1e-14)) {
+        fprintf(stderr, "wrong unit: %s\n", data);
+        CU_FAIL("wrong unit");
+    } else {
+        CU_PASS("unit");
+    }
+}
+
+static void testInvalidUnit(const char * data) {
+    scpi_number_t value;
+    scpi_error_t error;
+
+    SCPI_CoreCls(&scpi_context);
+    scpi_context.input_count = 0;
+    paramData(data, strlen(data));
+    CU_ASSERT_FALSE(SCPI_ParamNumber(&scpi_context, scpi_special_numbers_def, &value, TRUE));
+    SCPI_ErrorPop(&scpi_context, &error);
+    CU_ASSERT_EQUAL(error.error_code, SCPI_ERROR_INVALID_SUFFIX);
+}
+
+static void testUnitMultipliers(void) {
+    static const scpi_unit_def_t old_units[] = {
+        {"V", SCPI_UNIT_VOLT, 1},
+        {NULL, SCPI_UNIT_NONE, 0}
+    };
+    static const scpi_unit_def_t units[] = {
+        {"KV", SCPI_UNIT_AMPER, 2, SCPI_UNIT_MULTIPLIERS_NONE},
+        {"M/S2", SCPI_UNIT_METER, 1, SCPI_UNIT_MULTIPLIERS_ALL},
+        {"V", SCPI_UNIT_VOLT, 10, SCPI_UNIT_MULTIPLIERS_ALL},
+        SCPI_UNITS_LIST_END
+    };
+
+    testUnit("3 EXV", 3e18, SCPI_UNIT_VOLT);
+    testUnit("3 PEV", 3e15, SCPI_UNIT_VOLT);
+    testUnit("3 TV", 3e12, SCPI_UNIT_VOLT);
+    testUnit("3 GV", 3e9, SCPI_UNIT_VOLT);
+    testUnit("3 MAV", 3e6, SCPI_UNIT_VOLT);
+    testUnit("3 kV", 3e3, SCPI_UNIT_VOLT);
+    testUnit("3 V", 3, SCPI_UNIT_VOLT);
+    testUnit("3 mV", 3e-3, SCPI_UNIT_VOLT);
+    testUnit("3 UV", 3e-6, SCPI_UNIT_VOLT);
+    testUnit("3 NV", 3e-9, SCPI_UNIT_VOLT);
+    testUnit("3 PV", 3e-12, SCPI_UNIT_VOLT);
+    testUnit("3 FV", 3e-15, SCPI_UNIT_VOLT);
+    testUnit("3 AV", 3e-18, SCPI_UNIT_VOLT);
+    testUnit("3mW", 3e-3, SCPI_UNIT_WATT);
+    testUnit("3 MAW", 3e6, SCPI_UNIT_WATT);
+
+    /* IEEE 488.2 tab 7-1 */
+    testUnit("3 MHZ", 3e6, SCPI_UNIT_HERTZ);
+    testUnit("3 MAHZ", 3e6, SCPI_UNIT_HERTZ);
+    testUnit("3 GHZ", 3e9, SCPI_UNIT_HERTZ);
+    testUnit("3 MOHM", 3e6, SCPI_UNIT_OHM);
+    testUnit("3 UOHM", 3e-6, SCPI_UNIT_OHM);
+
+    testUnit("3 NT", 3e-9, SCPI_UNIT_TESLA);
+#if USE_UNITS_IMPERIAL
+    testUnit("3 FT", 3, SCPI_UNIT_FOOT);
+#else
+    testInvalidUnit("3 FT");
+#endif
+    testInvalidUnit("3 KKV");
+    testInvalidUnit("3 KMHZ");
+    testInvalidUnit("3 K/V");
+    testInvalidUnit("3 VK");
+    testInvalidUnit("3 EX");
+
+    /* own table: exact name first */
+    scpi_context.units = units;
+    testUnit("3 KV", 6, SCPI_UNIT_AMPER);
+    testUnit("3 MV", 3e-2, SCPI_UNIT_VOLT);
+    testUnit("3 KM/S2", 3e3, SCPI_UNIT_METER);
+    /* no multipliers if the member is omitted */
+    scpi_context.units = old_units;
+    testUnit("3 V", 3, SCPI_UNIT_VOLT);
+    testInvalidUnit("3 MV");
+    scpi_context.units = NULL;
+    testInvalidUnit("3 V");
+    scpi_context.units = scpi_units_def;
+}
+
+static void testUnitDecibel(void) {
+    testUnit("50 DBV", 50, SCPI_UNIT_DBV);
+    testUnit("50 dBuV", -70, SCPI_UNIT_DBV);
+    testUnit("50 DBMV", -10, SCPI_UNIT_DBV);
+    testUnit("50 DBKV", 110, SCPI_UNIT_DBV);
+    testUnit("50 DBMAV", 170, SCPI_UNIT_DBV);
+    testUnit("-3.5 DBUA", -123.5, SCPI_UNIT_DBA);
+    testUnit("50 DBMA", -10, SCPI_UNIT_DBA);
+    testUnit("0 DBW", 30, SCPI_UNIT_DBM);
+    testUnit("0 DBMW", 0, SCPI_UNIT_DBM);
+    testUnit("0 DBUW", -30, SCPI_UNIT_DBM);
+    testUnit("0 DBKW", 60, SCPI_UNIT_DBM);
+    testUnit("5 DBM", 5, SCPI_UNIT_DBM);
+    testUnit("5 DB", 5, SCPI_UNIT_DECIBEL);
+
+    testInvalidUnit("3 UDBV");
+    testInvalidUnit("3 DBHZ");
+    testInvalidUnit("3 DBU");
+    testInvalidUnit("3 KDBM");
+}
+
+static void testUnitAmplitude(void) {
+    testUnit("3 VPK", 3, SCPI_UNIT_VOLT_PK);
+    testUnit("3 Vpp", 3, SCPI_UNIT_VOLT_PP);
+    testUnit("3 VRMS", 3, SCPI_UNIT_VOLT_RMS);
+    testUnit("3 mVrms", 3e-3, SCPI_UNIT_VOLT_RMS);
+    testUnit("3 MAVPP", 3e6, SCPI_UNIT_VOLT_PP);
+    testUnit("3 UAPK", 3e-6, SCPI_UNIT_AMPER_PK);
+    testUnit("3 APP", 3, SCPI_UNIT_AMPER_PP);
+    testUnit("3 ARMS", 3, SCPI_UNIT_AMPER_RMS);
+    testUnit("50 DBUVRMS", -70, SCPI_UNIT_DBV_RMS);
+    testUnit("50 DBVPK", 50, SCPI_UNIT_DBV_PK);
+    testUnit("50 DBMVPP", -10, SCPI_UNIT_DBV_PP);
+    testUnit("50 DBUAPK", -70, SCPI_UNIT_DBA_PK);
+    testUnit("50 DBAPP", 50, SCPI_UNIT_DBA_PP);
+    testUnit("50 DBARMS", 50, SCPI_UNIT_DBA_RMS);
+
+    testInvalidUnit("3 RMS");
+    testInvalidUnit("3 VRMSPK");
+    testInvalidUnit("3 OHMRMS");
+}
+
 static void testParamIsValid(void) {
     scpi_parameter_t param;
     scpi_error_t errCode;
@@ -1829,6 +1961,7 @@ static void testParamNumber(void) {
     TEST_ParamNumber("1.2e-1V", TRUE, FALSE, SCPI_NUM_NUMBER, 0.12, SCPI_UNIT_VOLT, 10, TRUE, 0);
     TEST_ParamNumber("1.2mV", TRUE, FALSE, SCPI_NUM_NUMBER, 0.0012, SCPI_UNIT_VOLT, 10, TRUE, 0);
     TEST_ParamNumber("1 E 3 mV", TRUE, FALSE, SCPI_NUM_NUMBER, 1, SCPI_UNIT_VOLT, 10, TRUE, 0);
+    TEST_ParamNumber("1 SR", TRUE, FALSE, SCPI_NUM_NUMBER, 1, SCPI_UNIT_STERADIAN, 10, TRUE, 0);
     TEST_ParamNumber("100 OHM", TRUE, FALSE, SCPI_NUM_NUMBER, 100, SCPI_UNIT_OHM, 10, TRUE, 0);
     TEST_ParamNumber("9.9e34 kV", TRUE, FALSE, SCPI_NUM_NUMBER, 9.9e37, SCPI_UNIT_VOLT, 10, TRUE, 0);
     TEST_ParamNumber("100\vOHM", TRUE, FALSE, SCPI_NUM_NUMBER, 100, SCPI_UNIT_OHM, 10, TRUE, 0);
@@ -2295,6 +2428,9 @@ static void testNumberToStr(void) {
 
     TEST_SCPI_NumberToStr(FALSE, 10.5, SCPI_UNIT_NONE, "10.5");
     TEST_SCPI_NumberToStr(FALSE, 10.5, SCPI_UNIT_VOLT, "10.5 V");
+    TEST_SCPI_NumberToStr(FALSE, 10.5, SCPI_UNIT_VOLT_RMS, "10.5 VRMS");
+    TEST_SCPI_NumberToStr(FALSE, 10.5, SCPI_UNIT_DBV, "10.5 DBV");
+    TEST_SCPI_NumberToStr(FALSE, 10.5, SCPI_UNIT_DBM, "10.5 DBM");
     TEST_SCPI_NumberToStr(TRUE, SCPI_NUM_DEF, SCPI_UNIT_NONE, "DEFault");
     TEST_SCPI_NumberToStr(TRUE, SCPI_NUM_INF, SCPI_UNIT_NONE, "9.9E+37");
     TEST_SCPI_NumberToStr(TRUE, SCPI_NUM_NINF, SCPI_UNIT_NONE, "-9.9E+37");
@@ -2726,6 +2862,9 @@ int main() {
             || (NULL == CU_add_test(pSuite, "Numeric list", testNumericList))
             || (NULL == CU_add_test(pSuite, "Channel list", testChannelList))
             || (NULL == CU_add_test(pSuite, "SCPI_ParamNumber", testParamNumber))
+            || (NULL == CU_add_test(pSuite, "Unit multipliers", testUnitMultipliers))
+            || (NULL == CU_add_test(pSuite, "Decibel units", testUnitDecibel))
+            || (NULL == CU_add_test(pSuite, "Amplitude units", testUnitAmplitude))
             || (NULL == CU_add_test(pSuite, "SCPI_ParamIsValid", testParamIsValid))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultInt8", testResultInt8))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultUInt8", testResultUInt8))
