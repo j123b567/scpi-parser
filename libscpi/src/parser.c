@@ -83,6 +83,7 @@ static int flushData(scpi_t * context) {
 static size_t writeDelimiter(scpi_t * context) {
     if (context->arbitrary_remaining > 0) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
+        return 0;
     }
 
     if (context->output_count > 0) {
