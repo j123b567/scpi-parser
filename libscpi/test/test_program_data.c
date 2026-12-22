@@ -113,7 +113,7 @@ static void testElement(void) {
     }                                                                   \
     CU_ASSERT_EQUAL(ev.type, SCPI_SCAN_UNIT);                           \
     CU_ASSERT_EQUAL(unit.elements, count);                              \
-    CU_ASSERT_EQUAL(ev.valid, v);                                       \
+    CU_ASSERT_EQUAL(unit.error == 0, v);                                \
 } while (0)
 
 static void testData(void) {

@@ -363,14 +363,14 @@ static void testCommandsHandling(void) {
     TEST_INPUT(";*IDN?\r\n", "MA,IN,0,VER" SCPI_LINE_ENDING);
     output_buffer_clear();
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
-    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INVALID_CHARACTER);
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_SYNTAX);
     error_buffer_clear();
 
     TEST_INPUT(";", "");
     TEST_INPUT("*IDN?\r\n", "MA,IN,0,VER" SCPI_LINE_ENDING);
     output_buffer_clear();
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
-    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INVALID_CHARACTER);
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_SYNTAX);
     error_buffer_clear();
 
     /* Test empty command at END */
@@ -379,7 +379,7 @@ static void testCommandsHandling(void) {
     CU_ASSERT_STRING_EQUAL("MA,IN,0,VER" SCPI_LINE_ENDING, output_buffer);
     output_buffer_clear();
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
-    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INVALID_CHARACTER);
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_SYNTAX);
     error_buffer_clear();
     {
         char parse[] = "*IDN?;";
@@ -435,28 +435,34 @@ static void testErrorHandling(void) {
     TEST_ERROR("*IDN? 12\r\n", "MA,IN,0,VER" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_PARAMETER_NOT_ALLOWED);
     TEST_ERROR("%%%;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
-    TEST_ERROR("*ESE #H0x1F;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE #H0x1F;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVAL_CHAR_IN_NUMBER);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
-    TEST_ERROR("*ESE? 1 % 2, 3;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE #B01010210;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVAL_CHAR_IN_NUMBER);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
-    TEST_ERROR("*ESE? %\r\n*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
-    TEST_ERROR("*IDN? 1,\r\n", "", FALSE, SCPI_ERROR_INVALID_CHARACTER);
-    TEST_ERROR("*ESE 5, ;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE\"1\";*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_HEADER_SEPARATOR);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
-    TEST_ERROR("*ESE 1;;*ESE?\r\n", "1" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE (1;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVAL_EXPRESSION);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
-    TEST_ERROR("*ESE?;\r\n", "1" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE? 1 % 2, 3;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_SEPARATOR);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    TEST_ERROR("*ESE? %\r\n*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_SYNTAX);
+    TEST_ERROR("*IDN? 1,\r\n", "", FALSE, SCPI_ERROR_SYNTAX);
+    TEST_ERROR("*ESE 5, ;*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_SYNTAX);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    TEST_ERROR("*ESE 1;;*ESE?\r\n", "1" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_SYNTAX);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    TEST_ERROR("*ESE?;\r\n", "1" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_SYNTAX);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
     TEST_ERROR("*ESE 0\r\n", "", TRUE, 0);
-    TEST_ERROR("TEST:TREEA? 1,;TREEB?\r\n", "20" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("TEST:TREEA? 1,;TREEB?\r\n", "20" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_SYNTAX);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
     SCPI_Input(&scpi_context, "TEST:TREEA? 1,;", 15);
     TEST_ERROR("TREEB?\r\n", "20" SCPI_LINE_ENDING, TRUE, 0);
     TEST_ERROR("TEST:TREEA!;TREEB?\r\n", "", FALSE, SCPI_ERROR_INVALID_CHARACTER);
     CU_ASSERT_EQUAL(err_buffer[1], SCPI_ERROR_UNDEFINED_HEADER);
     TEST_ERROR("TEST:)\r\n", "", FALSE, SCPI_ERROR_INVALID_CHARACTER);
-    TEST_ERROR("*ESE 5,\r\n*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
-    TEST_ERROR("*ESE 1,2,\r\n*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE 5,\r\n*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_SYNTAX);
+    TEST_ERROR("*ESE 1,2,\r\n*ESE?\r\n", "0" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_SYNTAX);
     TEST_ERROR("*ESE? \r\n", "0" SCPI_LINE_ENDING, TRUE, 0);
     SCPI_Input(&scpi_context, "*ESE 1,#15a\n", 12);
     TEST_ERROR("bcd\n", "", FALSE, SCPI_ERROR_PARAMETER_NOT_ALLOWED);
@@ -473,7 +479,7 @@ static void testErrorHandling(void) {
     CU_ASSERT_FALSE(SCPI_Input(NULL, "*ESE 1\n", 7));
     TEST_ERROR("*ESE?\n", "0" SCPI_LINE_ENDING, TRUE, 0);
     TEST_ERROR("*ESE\r2\r;*ESE?\r\r\n", "2" SCPI_LINE_ENDING, TRUE, 0);
-    TEST_ERROR("*ESE 0\r*ESE?\n", "", FALSE, SCPI_ERROR_INVALID_CHARACTER);
+    TEST_ERROR("*ESE 0\r*ESE?\n", "", FALSE, SCPI_ERROR_INVALID_SEPARATOR);
     TEST_ERROR("*ESE 0\n", "", TRUE, 0);
     SCPI_Input(&scpi_context, "*ESE 4;*ESE?\r", 13);
     TEST_ERROR("\n*ESE 0\n", "4" SCPI_LINE_ENDING, TRUE, 0);
@@ -541,8 +547,7 @@ static void testErrorHandling(void) {
 
 
 
-    /* TODO: SCPI_ERROR_INVALID_SEPARATOR
-     * TODO: SCPI_ERROR_INVALID_SUFFIX
+    /* TODO: SCPI_ERROR_INVALID_SUFFIX
      * TODO: SCPI_ERROR_SUFFIX_NOT_ALLOWED
      * TODO: SCPI_ERROR_EXECUTION_ERROR
      * TODO: SCPI_ERROR_ILLEGAL_PARAMETER_VALUE
@@ -612,15 +617,15 @@ static void testInputSplit(void) {
 
     inputPieces("*ESE 1,", 7, 7, 7);
     CU_ASSERT_FALSE(SCPI_Input(&scpi_context, NULL, 0));
-    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INVALID_CHARACTER);
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_SYNTAX);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
     inputPieces("*ESE 1,#15ab", 12, 12, 12);
     CU_ASSERT_FALSE(SCPI_Input(&scpi_context, NULL, 0));
-    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INVALID_CHARACTER);
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INVALID_BLOCK_DATA);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
     inputPieces("*ESE 1;*ESE 2, ", 15, 15, 15);
     CU_ASSERT_FALSE(SCPI_Input(&scpi_context, NULL, 0));
-    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INVALID_CHARACTER);
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_SYNTAX);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
     CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE?\n", 6));
     CU_ASSERT_STRING_EQUAL("1" SCPI_LINE_ENDING, output_buffer);
@@ -630,7 +635,7 @@ static void testInputSplit(void) {
         output_buffer_clear();
         error_buffer_clear();
         CU_ASSERT_FALSE(SCPI_Parse(&scpi_context, parse, 14));
-        CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INVALID_CHARACTER);
+        CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_SYNTAX);
         CU_ASSERT_EQUAL(err_buffer_pos, 1);
         CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE?\n", 6));
         CU_ASSERT_STRING_EQUAL("2" SCPI_LINE_ENDING, output_buffer);
@@ -657,7 +662,7 @@ static void testInputSplit(void) {
 
     inputPieces("TEXT? \"a\",\"b;*ESE 1", 19, 19, 19);
     CU_ASSERT_FALSE(SCPI_Input(&scpi_context, NULL, 0));
-    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INVALID_CHARACTER);
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INVALID_STRING_DATA);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
     CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE?\n", 6));
     CU_ASSERT_STRING_EQUAL("1" SCPI_LINE_ENDING, output_buffer);

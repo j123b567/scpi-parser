@@ -183,16 +183,16 @@ static match_result_t findCommandHeader(scpi_t * context, const char * header, i
 }
 
 /**
- * Execute one program message unit, or push -101 if the scanner rejected it
+ * Execute one program message unit, or push its error if the scanner rejected it
  * @param context
  * @param prev - header of the previous unit, updated for the next unit
  * @param data - the data the scanner positions are counted from
  * @param scanner - the scanner after the end of the unit
  * @param unit - the unit of the scanner
- * @param valid - the scanner accepted the unit
  * @param result - set to FALSE if there was some error during evaluation
  */
-static void parseUnit(scpi_t * context, scpi_token_t * prev, char * data, const scpi_scanner_t * scanner, const scpi_scan_unit_t * unit, scpi_bool_t valid, scpi_bool_t * result) {
+static void parseUnit(scpi_t * context, scpi_token_t * prev, char * data, const scpi_scanner_t * scanner, const scpi_scan_unit_t * unit, scpi_bool_t * result) {
+    scpi_bool_t valid = unit->error == SCPI_ERROR_NO_ERROR;
     scpi_param_list_t * list = &context->param_list;
     scpi_token_t header;
     match_result_t match;
@@ -202,7 +202,7 @@ static void parseUnit(scpi_t * context, scpi_token_t * prev, char * data, const 
     header.len = (int) unit->header_len;
 
     if (!valid) {
-        SCPI_ErrorPush(context, SCPI_ERROR_INVALID_CHARACTER);
+        SCPI_ErrorPush(context, unit->error);
         *result = FALSE;
     }
 
@@ -280,7 +280,7 @@ scpi_bool_t SCPI_Parse(scpi_t * context, char * data, int len) {
     do {
         scpiScan_Run(&scanner, &unit, data, (size_t) len, TRUE, TRUE, &ev);
         if (ev.type == SCPI_SCAN_UNIT) {
-            parseUnit(context, &cmd_prev, data, &scanner, &unit, ev.valid, &result);
+            parseUnit(context, &cmd_prev, data, &scanner, &unit, &result);
             if (ev.termination != SCPI_MESSAGE_TERMINATION_SEMICOLON) {
                 /* IEEE 488.2 7.6.1.5: a message starts with no header path */
                 cmd_prev.ptr = NULL;
@@ -381,7 +381,7 @@ static scpi_bool_t inputUnit(scpi_t * context, const scpi_scan_event_t * ev) {
         result = TRUE;
         prev.ptr = context->buffer.data;
         prev.len = (int) context->input_path;
-        parseUnit(context, &prev, context->buffer.data, &context->scanner, &context->scan_unit, ev->valid, &result);
+        parseUnit(context, &prev, context->buffer.data, &context->scanner, &context->scan_unit, &result);
         if (!last) {
             for (path = (size_t) prev.len; (path > 0) && (prev.ptr[path - 1] != ':'); path--) {
             }

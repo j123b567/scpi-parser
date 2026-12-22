@@ -37,12 +37,12 @@
  * A byte-wise state machine for the syntax in doc/scpi.abnf. Each step
  * either consumes the byte or changes the state and takes the same byte
  * again. A rejected element makes the rest of the unit invalid
- * up to the next ';' or NL (IEEE 488.2 6.1.6.1.1); every such place reports
- * -101 Invalid character and notes the more exact error.
+ * up to the next ';' or NL (IEEE 488.2 6.1.6.1.1).
  */
 
 #include <ctype.h>
 
+#include "scpi/error.h"
 #include "scanner_private.h"
 
 enum _scpi_scan_state_t {
@@ -129,6 +129,7 @@ static void resetUnit(scpi_scanner_t * s, scpi_scan_unit_t * u) {
         u->header_len = 0;
         u->data_start = s->pos;
         u->elements = 0;
+        u->error = SCPI_ERROR_NO_ERROR;
     }
 }
 
@@ -180,7 +181,6 @@ static void element(scpi_scanner_t * s, scpi_scan_unit_t * u, scpi_token_type_t 
 static void unitEnd(scpi_scanner_t * s, scpi_scan_unit_t * u, message_termination_t term, size_t end, scpi_scan_event_t * ev) {
     ev->type = SCPI_SCAN_UNIT;
     ev->termination = term;
-    ev->valid = (s->state != S_INVALID) ? TRUE : FALSE;
     if (u) {
         if (u->elements == 0) {
             u->data_start = end;
@@ -204,8 +204,11 @@ static int isTerminator(int c) {
 }
 
 /* the current element is rejected, rest of the unit is discarded */
-static scpi_bool_t reject(scpi_scanner_t * s) {
+static scpi_bool_t reject(scpi_scanner_t * s, scpi_scan_unit_t * u, int16_t error) {
     s->state = S_INVALID;
+    if (u) {
+        u->error = error;
+    }
     return FALSE;
 }
 
@@ -254,8 +257,8 @@ static scpi_bool_t suffixEnd(scpi_scanner_t * s, scpi_scan_unit_t * u, scpi_scan
     return elementEnd(s, u, SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX, ev);
 }
 
-static scpi_bool_t stringFailed(scpi_scanner_t * s, scpi_bool_t rewind, scpi_scan_event_t * ev) {
-    s->state = S_INVALID;
+static scpi_bool_t stringFailed(scpi_scanner_t * s, scpi_scan_unit_t * u, scpi_bool_t rewind, scpi_scan_event_t * ev) {
+    reject(s, u, SCPI_ERROR_INVALID_STRING_DATA);
     if (rewind) {
         /* bytes after the opening quote are no string data */
         s->pos = s->element_start + 1;
@@ -287,8 +290,7 @@ static scpi_bool_t step(scpi_scanner_t * s, scpi_scan_unit_t * u, int c, size_t 
                 /* 488.2 7.3.2 Fig 7-2: a message may be empty, but ';' only
                  * separates two units */
                 if ((c == ';') || (s->state == S_UNIT_NEXT)) {
-                    /* TODO -102 Syntax error */
-                    s->state = S_INVALID;
+                    reject(s, u, SCPI_ERROR_SYNTAX);
                 }
                 unitEnd(s, u, termination(c), pos, ev);
                 return TRUE;
@@ -299,8 +301,7 @@ static scpi_bool_t step(scpi_scanner_t * s, scpi_scan_unit_t * u, int c, size_t 
             } else if (isAlpha(c)) {
                 s->state = S_H_MNEMONIC;
             } else {
-                /* TODO -102 Syntax error, 488.2 7.6.1.2 */
-                s->state = S_INVALID;
+                reject(s, u, SCPI_ERROR_INVALID_CHARACTER);
             }
             return TRUE;
 
@@ -310,7 +311,7 @@ static scpi_bool_t step(scpi_scanner_t * s, scpi_scan_unit_t * u, int c, size_t 
                 return TRUE;
             }
             header(s, u, SCPI_TOKEN_INCOMPLETE_COMMON_PROGRAM_HEADER, pos);
-            return FALSE;
+            return (isWs(c) || isTerminator(c)) ? FALSE : reject(s, u, SCPI_ERROR_INVALID_CHARACTER);
 
         case S_H_STAR_MNEMONIC:
             if (isMnemonicChar(c)) {
@@ -341,7 +342,7 @@ static scpi_bool_t step(scpi_scanner_t * s, scpi_scan_unit_t * u, int c, size_t 
                 return TRUE;
             }
             header(s, u, SCPI_TOKEN_INCOMPLETE_COMPOUND_PROGRAM_HEADER, pos);
-            return FALSE;
+            return (isWs(c) || isTerminator(c)) ? FALSE : reject(s, u, SCPI_ERROR_INVALID_CHARACTER);
 
         case S_H_AFTER:
             if (isWs(c)) {
@@ -351,9 +352,8 @@ static scpi_bool_t step(scpi_scanner_t * s, scpi_scan_unit_t * u, int c, size_t 
                 unitEnd(s, u, termination(c), pos, ev);
                 return TRUE;
             }
-            /* TODO -111 Header separator error, 488.2 7.4.3 */
-            s->state = S_INVALID;
-            return TRUE;
+            /* SCPI-99 21.8.9: *GMC"MACRO" is -111, SETUP& is -101 */
+            return reject(s, u, startElement(s, c, pos) ? SCPI_ERROR_HEADER_SEPARATOR : SCPI_ERROR_INVALID_CHARACTER);
 
         case S_DATA_FIRST:
         case S_DATA_NEXT:
@@ -365,8 +365,7 @@ static scpi_bool_t step(scpi_scanner_t * s, scpi_scan_unit_t * u, int c, size_t 
                 unitEnd(s, u, termination(c), pos, ev);
                 return TRUE;
             }
-            /* TODO -102 Syntax error (data expected), 488.2 7.4.2 */
-            return reject(s);
+            return reject(s, u, SCPI_ERROR_SYNTAX);
 
         case S_HASH:
             if ((c == 'H') || (c == 'h') || (c == 'Q') || (c == 'q') || (c == 'B') || (c == 'b')) {
@@ -380,20 +379,20 @@ static scpi_bool_t step(scpi_scanner_t * s, scpi_scan_unit_t * u, int c, size_t 
                 return TRUE;
             }
             /* the indefinite block "#0" needs END with its last byte, see doc/scpi.abnf */
-            /* TODO -102 Syntax error (block or nondecimal data), 488.2 7.7.4, 7.7.6 */
-            return reject(s);
+            return reject(s, u, SCPI_ERROR_SYNTAX);
 
         case S_NONDEC_PREFIX:
             if (isNondecimalDigit(c, s->quote)) {
                 s->state = S_NONDEC_DIGITS;
                 return TRUE;
             }
-            /* TODO -102 Syntax error (digit expected), 488.2 7.7.4.2 */
-            return reject(s);
+            return reject(s, u, SCPI_ERROR_INVAL_CHAR_IN_NUMBER);
 
         case S_NONDEC_DIGITS:
             if (isNondecimalDigit(c, s->quote)) {
                 return TRUE;
+            } else if (isMnemonicChar(c)) {
+                return reject(s, u, SCPI_ERROR_INVAL_CHAR_IN_NUMBER);
             }
             element(s, u, s->quote == 'H' ? SCPI_TOKEN_HEXNUM : (s->quote == 'Q' ? SCPI_TOKEN_OCTNUM : SCPI_TOKEN_BINNUM),
                     s->element_start + 2, pos, ev);
@@ -414,16 +413,14 @@ static scpi_bool_t step(scpi_scanner_t * s, scpi_scan_unit_t * u, int c, size_t 
                 s->state = S_NUM_DOT;
                 return TRUE;
             }
-            /* TODO -102 Syntax error (digit expected), 488.2 7.7.2.2 */
-            return reject(s);
+            return reject(s, u, SCPI_ERROR_INVAL_CHAR_IN_NUMBER);
 
         case S_NUM_DOT:
             if (isDigit(c)) {
                 s->state = S_NUM_FRAC;
                 return TRUE;
             }
-            /* TODO -102 Syntax error (digit expected), 488.2 7.7.2.2 */
-            return reject(s);
+            return reject(s, u, SCPI_ERROR_INVAL_CHAR_IN_NUMBER);
 
         case S_NUM_INT:
             if (isDigit(c)) {
@@ -502,8 +499,7 @@ static scpi_bool_t step(scpi_scanner_t * s, scpi_scan_unit_t * u, int c, size_t 
                 return TRUE;
             }
             /* no exponent: suffix E, then a sign that cannot follow it */
-            /* TODO -102 Syntax error (digit expected), 488.2 7.7.2.2 */
-            return reject(s);
+            return reject(s, u, SCPI_ERROR_INVAL_CHAR_IN_NUMBER);
 
         case S_NUM_E_DIGITS:
             if (isDigit(c)) {
@@ -549,8 +545,7 @@ static scpi_bool_t step(scpi_scanner_t * s, scpi_scan_unit_t * u, int c, size_t 
             } else if ((c >= 0) && (c <= 0x7f)) {
                 return TRUE;
             }
-            /* TODO -151 Invalid string data, 488.2 7.7.5.2 */
-            return stringFailed(s, rewind, ev);
+            return stringFailed(s, u, rewind, ev);
 
         case S_STRING_QUOTE:
             if (c == s->quote) {
@@ -563,8 +558,7 @@ static scpi_bool_t step(scpi_scanner_t * s, scpi_scan_unit_t * u, int c, size_t 
 
         case S_BLOCK_DIGITS:
             if (!isDigit(c)) {
-                /* TODO -161 Invalid block data, 488.2 7.7.6.2 */
-                return reject(s);
+                return reject(s, u, SCPI_ERROR_INVALID_BLOCK_DATA);
             }
             s->length = s->length * 10 + (unsigned long) (c - '0');
             s->digits--;
@@ -581,8 +575,7 @@ static scpi_bool_t step(scpi_scanner_t * s, scpi_scan_unit_t * u, int c, size_t 
 
         case S_BLOCK_DATA:
             if (c == SCPI_SCAN_EOF) {
-                /* TODO -161 Invalid block data (incomplete), 488.2 7.7.6.2 */
-                return reject(s);
+                return reject(s, u, SCPI_ERROR_INVALID_BLOCK_DATA);
             }
             s->length--;
             if (s->length == 0) {
@@ -597,8 +590,7 @@ static scpi_bool_t step(scpi_scanner_t * s, scpi_scan_unit_t * u, int c, size_t 
                 element(s, u, SCPI_TOKEN_PROGRAM_EXPRESSION, s->element_start, pos + 1, ev);
                 return TRUE;
             }
-            /* TODO -171 Invalid expression, 488.2 7.7.7.2 */
-            return reject(s);
+            return reject(s, u, SCPI_ERROR_INVAL_EXPRESSION);
 
         case S_POST_ELEMENT:
             if (isWs(c)) {
@@ -610,9 +602,7 @@ static scpi_bool_t step(scpi_scanner_t * s, scpi_scan_unit_t * u, int c, size_t 
                 unitEnd(s, u, termination(c), pos, ev);
                 return TRUE;
             }
-            /* TODO -103 Invalid separator, 488.2 7.4.2 */
-            s->state = S_INVALID;
-            return TRUE;
+            return reject(s, u, SCPI_ERROR_INVALID_SEPARATOR);
 
         case S_INVALID:
             if (isTerminator(c)) {
@@ -622,8 +612,7 @@ static scpi_bool_t step(scpi_scanner_t * s, scpi_scan_unit_t * u, int c, size_t 
             return TRUE;
 
         default:
-            /* TODO -101 Invalid character */
-            return reject(s);
+            return reject(s, u, SCPI_ERROR_INVALID_CHARACTER);
     }
 }
 

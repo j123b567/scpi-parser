@@ -66,20 +66,20 @@ extern "C" {
     X(SCPI_ERROR_NO_ERROR,                         0, "No error")                                     \
     XE(SCPI_ERROR_COMMAND,                      -100, "Command error")                                \
     X(SCPI_ERROR_INVALID_CHARACTER,             -101, "Invalid character")                            \
-    XE(SCPI_ERROR_SYNTAX,                       -102, "Syntax error")                                 \
+    X(SCPI_ERROR_SYNTAX,                        -102, "Syntax error")                                 \
     X(SCPI_ERROR_INVALID_SEPARATOR,             -103, "Invalid separator")                            \
     X(SCPI_ERROR_DATA_TYPE_ERROR,               -104, "Data type error")                              \
     XE(SCPI_ERROR_GET_NOT_ALLOWED,              -105, "GET not allowed")                              \
     X(SCPI_ERROR_PARAMETER_NOT_ALLOWED,         -108, "Parameter not allowed")                        \
     X(SCPI_ERROR_MISSING_PARAMETER,             -109, "Missing parameter")                            \
     XE(SCPI_ERROR_COMMAND_HEADER,               -110, "Command header error")                         \
-    XE(SCPI_ERROR_HEADER_SEPARATOR,             -111, "Header separator error")                       \
+    X(SCPI_ERROR_HEADER_SEPARATOR,              -111, "Header separator error")                       \
     XE(SCPI_ERROR_PRG_MNEMONIC_TOO_LONG,        -112, "Program mnemonic too long")                    \
     X(SCPI_ERROR_UNDEFINED_HEADER,              -113, "Undefined header")                             \
     X(SCPI_ERROR_HEADER_SUFFIX_OUTOFRANGE,      -114, "Header suffix out of range")                   \
     XE(SCPI_ERROR_UNEXP_NUM_OF_PARAMETER,       -115, "Unexpected number of parameters")              \
     XE(SCPI_ERROR_NUMERIC_DATA_ERROR,           -120, "Numeric data error")                           \
-    XE(SCPI_ERROR_INVAL_CHAR_IN_NUMBER,         -121, "Invalid character in number")                  \
+    X(SCPI_ERROR_INVAL_CHAR_IN_NUMBER,          -121, "Invalid character in number")                  \
     X(SCPI_ERROR_EXPONENT_TOO_LONG,             -123, "Exponent too large")                           \
     X(SCPI_ERROR_TOO_MANY_DIGITS,               -124, "Too many digits")                              \
     XE(SCPI_ERROR_NUMERIC_DATA_NOT_ALLOWED,     -128, "Numeric data not allowed")                     \
@@ -95,10 +95,10 @@ extern "C" {
     X(SCPI_ERROR_INVALID_STRING_DATA,           -151, "Invalid string data")                          \
     XE(SCPI_ERROR_STRING_DATA_NOT_ALLOWED,      -158, "String data not allowed")                      \
     XE(SCPI_ERROR_BLOCK_DATA_ERROR,             -160, "Block data error")                             \
-    XE(SCPI_ERROR_INVALID_BLOCK_DATA,           -161, "Invalid block data")                           \
+    X(SCPI_ERROR_INVALID_BLOCK_DATA,            -161, "Invalid block data")                           \
     XE(SCPI_ERROR_BLOCK_DATA_NOT_ALLOWED,       -168, "Block data not allowed")                       \
     X(SCPI_ERROR_EXPRESSION_PARSING_ERROR,      -170, "Expression error")                             \
-    XE(SCPI_ERROR_INVAL_EXPRESSION,             -171, "Invalid expression")                           \
+    X(SCPI_ERROR_INVAL_EXPRESSION,              -171, "Invalid expression")                           \
     XE(SCPI_ERROR_EXPRESSION_DATA_NOT_ALLOWED,  -178, "Expression data not allowed")                  \
     XE(SCPI_ERROR_MACRO_DEFINITION_ERROR,       -180, "Macro error")                                  \
     XE(SCPI_ERROR_INVAL_OUTSIDE_MACRO_DEF,      -181, "Invalid outside macro definition")             \

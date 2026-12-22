@@ -282,6 +282,8 @@ extern "C" {
         int elements;
         /* scpi_token_type_t, in one byte */
         uint8_t header_type;
+        /* SCPI_ERROR_NO_ERROR if the unit is valid */
+        int16_t error;
     };
     typedef struct _scpi_scan_unit_t scpi_scan_unit_t;
 

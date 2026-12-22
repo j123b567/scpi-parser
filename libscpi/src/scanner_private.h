@@ -56,7 +56,7 @@ extern "C" {
         /* program data element complete: element_type, element_start,
          * element_end */
         SCPI_SCAN_ELEMENT,
-        /* program message unit complete: the unit has header_*, data_start, elements */
+        /* program message unit complete: the unit has header_*, data_start, elements, error */
         SCPI_SCAN_UNIT,
         /* string failed: feed the input again from pos */
         SCPI_SCAN_REWIND
@@ -67,7 +67,6 @@ extern "C" {
         scpi_scan_event_type_t type;
         /* SCPI_SCAN_UNIT only */
         message_termination_t termination;
-        scpi_bool_t valid;
     };
     typedef struct _scpi_scan_event_t scpi_scan_event_t;
 
