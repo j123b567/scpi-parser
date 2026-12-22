@@ -731,6 +731,32 @@ static void testInputOverrun(void) {
     error_buffer_clear();
 }
 
+static void testInputClear(void) {
+    char overrun[SCPI_INPUT_BUFFER_LENGTH];
+
+    output_buffer_clear();
+    error_buffer_clear();
+    SCPI_RegSet(&scpi_context, SCPI_REG_ESE, 0);
+    SCPI_Input(&scpi_context, "*ESE?;TEXT? \"\n*ESE 1;", 21);
+    SCPI_InputClear(&scpi_context);
+    SCPI_Input(&scpi_context, "*ESE?\n", 6);
+    CU_ASSERT_STRING_EQUAL("0" SCPI_LINE_ENDING "0" SCPI_LINE_ENDING, output_buffer);
+    CU_ASSERT_EQUAL(err_buffer_pos, 0);
+
+    memset(overrun, 'A', sizeof (overrun));
+    output_buffer_clear();
+    SCPI_Input(&scpi_context, overrun, sizeof (overrun));
+    SCPI_InputClear(&scpi_context);
+    CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE?\n", 6));
+    CU_ASSERT_STRING_EQUAL("0" SCPI_LINE_ENDING, output_buffer);
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INPUT_BUFFER_OVERRUN);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+
+    SCPI_InputClear(NULL);
+    output_buffer_clear();
+    error_buffer_clear();
+}
+
 static void testErrorHandlingDeviceDependent(void) {
 #define TEST_CMDERR(output) {\
     SCPI_Input(&scpi_context, "SYST:ERR:NEXT?\r\n", strlen("SYST:ERR:NEXT?\r\n"));\
@@ -2544,6 +2570,7 @@ int main() {
             || (NULL == CU_add_test(pSuite, "Input split", testInputSplit))
             || (NULL == CU_add_test(pSuite, "Input units", testInputUnits))
             || (NULL == CU_add_test(pSuite, "Input overrun", testInputOverrun))
+            || (NULL == CU_add_test(pSuite, "Input clear", testInputClear))
             || (NULL == CU_add_test(pSuite, "IEEE 488.2 Mandatory commands", testIEEE4882))
             || (NULL == CU_add_test(pSuite, "Numeric list", testNumericList))
             || (NULL == CU_add_test(pSuite, "Channel list", testChannelList))

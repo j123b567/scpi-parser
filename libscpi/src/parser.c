@@ -518,6 +518,24 @@ scpi_bool_t SCPI_Input(scpi_t * context, const char * data, int len) {
     return result;
 }
 
+/**
+ * Discard all received input not executed yet, e.g. when a client
+ * disconnects in the middle of a message. A response to units already
+ * executed is ended. Error queue is kept.
+ * @param context
+ */
+void SCPI_InputClear(scpi_t * context) {
+    if (context == NULL) {
+        return;
+    }
+    context->buffer.position = 0;
+    context->buffer.data[0] = 0;
+    context->input_action = SCPI_INPUT_STORE;
+    context->input_path = 0;
+    scpiScan_Init(&context->scanner, &context->scan_unit, 0);
+    messageEnd(context);
+}
+
 /* writing results */
 
 /**

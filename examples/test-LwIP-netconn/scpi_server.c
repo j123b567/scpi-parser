@@ -281,6 +281,7 @@ static int processSrqIoListen(scpi_t * context, user_data_t * user_data) {
 static void closeIo(scpi_t * context, user_data_t * user_data) {
     /* connection closed */
     SCPI_Event_DeviceDisconnected(context, user_data->io);
+    SCPI_InputClear(context);
     netconn_close(user_data->io);
     netconn_delete(user_data->io);
     user_data->io = NULL;

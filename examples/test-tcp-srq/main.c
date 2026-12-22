@@ -246,9 +246,8 @@ static void processSrqIoListen(user_data_t * user_data) {
     printf("Control Connection established %s\r\n", inet_ntoa(cliaddr.sin_addr));
 }
 
-/* An unterminated message of this client stays in the parser input buffer
- * and is processed at the next select timeout or with the next client's data. */
 static void closeIo(user_data_t * user_data) {
+    SCPI_InputClear(&scpi_context);
     fclose(user_data->fio);
     user_data->fio = NULL;
     user_data->io = -1;
