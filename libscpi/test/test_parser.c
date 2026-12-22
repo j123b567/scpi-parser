@@ -1618,7 +1618,7 @@ static void testParamNumber(void) {
 #define TEST_Result(func, value, expected_result) \
 {\
     output_buffer_clear();\
-    scpi_context.output_count = 0;\
+    scpi_context.output_state = SCPI_OUTPUT_NONE;\
     size_t expected_len = strlen(expected_result);\
     size_t len = SCPI_Result##func(&scpi_context, (value));\
     CU_ASSERT_EQUAL(len, expected_len);\
@@ -1629,7 +1629,7 @@ static void testParamNumber(void) {
 #define TEST_ResultBase(func, value, base, expected_result) \
 {\
     output_buffer_clear();\
-    scpi_context.output_count = 0;\
+    scpi_context.output_state = SCPI_OUTPUT_NONE;\
     size_t expected_len = strlen(expected_result);\
     size_t len = SCPI_Result##func##Base(&scpi_context, (value), (base));\
     CU_ASSERT_EQUAL(len, expected_len);\
@@ -1802,12 +1802,12 @@ static void testResultMnemonic(void) {
     TEST_Result(Mnemonic, "abcd123", "abcd123");
 
     output_buffer_clear();
-    scpi_context.output_count = 0;
+    scpi_context.output_state = SCPI_OUTPUT_NONE;
     CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, scpi_special_numbers_def, SCPI_NUM_MIN), 3);
     CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, scpi_special_numbers_def, SCPI_NUM_INF), 4);
     CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, scpi_special_numbers_def, -12345), 0);
     CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, NULL, SCPI_NUM_MIN), 0);
-    CU_ASSERT_EQUAL(scpi_context.output_count, 2);
+    CU_ASSERT_EQUAL(scpi_context.output_state, SCPI_OUTPUT_UNIT);
     CU_ASSERT_EQUAL(output_buffer_pos, 7);
     CU_ASSERT_EQUAL(memcmp(output_buffer, "MIN,INF", 7), 0);
 
@@ -1819,7 +1819,7 @@ static void testResultMnemonic(void) {
             SCPI_CHOICE_LIST_END
         };
         output_buffer_clear();
-        scpi_context.output_count = 0;
+        scpi_context.output_state = SCPI_OUTPUT_NONE;
         CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, choices, 1), 4);
         CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, choices, 2), 3);
         CU_ASSERT_EQUAL(SCPI_ResultChoice(&scpi_context, choices, 3), 5);
@@ -1846,7 +1846,7 @@ static void testResultArbitraryBlock(void) {
     TEST_Result(ArbitraryBlockString, "X1234567890\x80x", "#213X1234567890\x80x");
 
     output_buffer_clear();
-    scpi_context.output_count = 0;
+    scpi_context.output_state = SCPI_OUTPUT_NONE;
     SCPI_ResultArbitraryBlockHeader(&scpi_context, 0);
     SCPI_ResultInt32(&scpi_context, 1);
     SCPI_ResultArbitraryBlock(&scpi_context, "", 0);

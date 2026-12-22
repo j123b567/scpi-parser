@@ -425,14 +425,20 @@ extern "C" {
         scpi_command_callback_t reset;
     };
 
+    enum _scpi_output_state_t {
+        SCPI_OUTPUT_NONE,
+        SCPI_OUTPUT_MESSAGE,
+        SCPI_OUTPUT_UNIT
+    };
+    typedef enum _scpi_output_state_t scpi_output_state_t;
+
     struct _scpi_t {
         const scpi_command_t * cmdlist;
         scpi_buffer_t buffer;
         scpi_param_list_t param_list;
         scpi_interface_t * interface;
-        int_fast16_t output_count;
+        scpi_output_state_t output_state;
         int_fast16_t input_count;
-        scpi_bool_t first_output;
         scpi_bool_t cmd_error;
         scpi_fifo_t error_queue;
 #if USE_DEVICE_DEPENDENT_ERROR_INFORMATION && !USE_MEMORY_ALLOCATION_FREE

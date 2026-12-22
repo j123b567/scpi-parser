@@ -81,14 +81,17 @@ static int flushData(scpi_t * context) {
  * @return number of bytes written
  */
 static size_t writeDelimiter(scpi_t * context) {
+    scpi_output_state_t state = context->output_state;
+
     if (context->arbitrary_remaining > 0) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
         return 0;
     }
 
-    if (context->output_count > 0) {
+    context->output_state = SCPI_OUTPUT_UNIT;
+    if (state == SCPI_OUTPUT_UNIT) {
         return writeData(context, ",", 1);
-    } else if (!context->first_output) {
+    } else if (state == SCPI_OUTPUT_MESSAGE) {
         return writeData(context, ";", 1);
     } else {
         return 0;
@@ -101,7 +104,7 @@ static size_t writeDelimiter(scpi_t * context) {
  * @return number of characters written
  */
 static size_t writeNewLine(scpi_t * context) {
-    if (!context->first_output) {
+    if (context->output_state != SCPI_OUTPUT_NONE) {
         size_t len;
 #ifndef SCPI_LINE_ENDING
 #error no termination character defined
@@ -109,19 +112,6 @@ static size_t writeNewLine(scpi_t * context) {
         len = writeData(context, SCPI_LINE_ENDING, strlen(SCPI_LINE_ENDING));
         flushData(context);
         return len;
-    } else {
-        return 0;
-    }
-}
-
-/**
- * Conditionaly write ";"
- * @param context
- * @return number of characters written
- */
-static size_t writeSemicolon(scpi_t * context) {
-    if (context->output_count > 0) {
-        return writeData(context, ";", 1);
     } else {
         return 0;
     }
@@ -137,7 +127,9 @@ static scpi_bool_t processCommand(scpi_t * context) {
     scpi_bool_t result = TRUE;
 
     context->cmd_error = FALSE;
-    context->output_count = 0;
+    if (context->output_state == SCPI_OUTPUT_UNIT) {
+        context->output_state = SCPI_OUTPUT_MESSAGE;
+    }
     context->input_count = 0;
     context->arbitrary_remaining = 0;
 
@@ -153,9 +145,6 @@ static scpi_bool_t processCommand(scpi_t * context) {
         } else if (context->arbitrary_remaining > 0) {
             SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
             result = FALSE;
-        }
-        if (context->output_count > 0 || context->arbitrary_remaining > 0) {
-            context->first_output = FALSE;
         }
     }
 
@@ -213,8 +202,7 @@ scpi_bool_t SCPI_Parse(scpi_t * context, char * data, int len) {
     }
 
     state = &context->parser_state;
-    context->output_count = 0;
-    context->first_output = TRUE;
+    context->output_state = SCPI_OUTPUT_NONE;
 
     while (1) {
         r = scpiParser_detectProgramMessageUnit(state, data, len);
@@ -266,7 +254,7 @@ scpi_bool_t SCPI_Parse(scpi_t * context, char * data, int len) {
 
     /* conditionally write new line */
     writeNewLine(context);
-    context->first_output = TRUE;
+    context->output_state = SCPI_OUTPUT_NONE;
 
     return result;
 }
@@ -306,7 +294,6 @@ void SCPI_Init(scpi_t * context,
     context->buffer.data = input_buffer;
     context->buffer.length = input_buffer_length;
     context->buffer.position = 0;
-    context->first_output = TRUE;
     SCPI_ErrorInit(context, error_queue_data, error_queue_size);
 }
 
@@ -412,7 +399,6 @@ size_t SCPI_ResultCharacters(scpi_t * context, const char * data, size_t len) {
     size_t result = 0;
     result += writeDelimiter(context);
     result += writeData(context, data, len);
-    context->output_count++;
     return result;
 }
 
@@ -446,7 +432,6 @@ size_t SCPI_ResultChoice(scpi_t * context, const scpi_choice_def_t * options, in
             result += writeData(context, &c, 1);
         }
     }
-    context->output_count++;
     return result;
 }
 
@@ -486,7 +471,6 @@ static size_t resultUInt32BaseSign(scpi_t * context, uint32_t val, int8_t base, 
         result += writeData(context, basePrefix, 2);
     }
     result += writeData(context, buffer, len);
-    context->output_count++;
     return result;
 }
 
@@ -512,7 +496,6 @@ static size_t resultUInt64BaseSign(scpi_t * context, uint64_t val, int8_t base, 
         result += writeData(context, basePrefix, 2);
     }
     result += writeData(context, buffer, len);
-    context->output_count++;
     return result;
 }
 
@@ -569,7 +552,6 @@ size_t SCPI_ResultFloat(scpi_t * context, float val) {
     size_t len = SCPI_FloatToStr(val, buffer, sizeof (buffer));
     result += writeDelimiter(context);
     result += writeData(context, buffer, len);
-    context->output_count++;
     return result;
 }
 
@@ -585,7 +567,6 @@ size_t SCPI_ResultDouble(scpi_t * context, double val) {
     size_t len = SCPI_DoubleToStr(val, buffer, sizeof (buffer));
     result += writeDelimiter(context);
     result += writeData(context, buffer, len);
-    context->output_count++;
     return result;
 }
 
@@ -609,7 +590,6 @@ size_t SCPI_ResultText(scpi_t * context, const char * data) {
     }
     result += writeData(context, data, len);
     result += writeData(context, "\"", 1);
-    context->output_count++;
     return result;
 }
 
@@ -652,7 +632,7 @@ size_t SCPI_ResultError(scpi_t * context, scpi_error_t * error) {
 
     for (i = 0; (i < SCPIDEFINE_DESCRIPTION_MAX_PARTS) && data[i] && outputlimit; i++) {
         if (i == 1) {
-            result += writeSemicolon(context);
+            result += writeData(context, ";", 1);
             outputlimit -= 1;
         }
         if (len[i] > outputlimit) {
@@ -710,9 +690,6 @@ size_t SCPI_ResultArbitraryBlockHeader(scpi_t * context, size_t len) {
     result  = writeDelimiter(context);
     result += writeData(context, block_header, header_len + 2);
     context->arbitrary_remaining = len;
-    if (len == 0) {
-        context->output_count++;
-    }
     return result;
 }
 
@@ -731,10 +708,6 @@ size_t SCPI_ResultArbitraryBlockData(scpi_t * context, const void * data, size_t
     }
 
     context->arbitrary_remaining -= len;
-
-    if (len > 0 && context->arbitrary_remaining == 0) {
-        context->output_count++;
-    }
 
     return writeData(context, (const char *) data, len);
 }
