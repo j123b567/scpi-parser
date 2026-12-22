@@ -438,6 +438,7 @@ const scpi_command_t scpi_commands[] = {
     {.pattern = "SYSTem:ERRor[:NEXT]?", .callback = SCPI_SystemErrorNextQ,},
     {.pattern = "SYSTem:ERRor:COUNt?", .callback = SCPI_SystemErrorCountQ,},
     {.pattern = "SYSTem:VERSion?", .callback = SCPI_SystemVersionQ,},
+    {.pattern = "SYSTem:HELP:HEADers?", .callback = SCPI_SystemHelpHeadersQ,},
 
     {.pattern = "STATus:OPERation[:EVENt]?", .callback = SCPI_StatusOperationEventQ,},
     {.pattern = "STATus:OPERation:CONDition?", .callback = SCPI_StatusOperationConditionQ,},

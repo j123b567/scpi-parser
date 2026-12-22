@@ -415,6 +415,7 @@ const scpi_command_t scpi_commands[] = {
     {"SYSTem:ERRor[:NEXT]?", SCPI_SystemErrorNextQ, 0},
     {"SYSTem:ERRor:COUNt?", SCPI_SystemErrorCountQ, 0},
     {"SYSTem:VERSion?", SCPI_SystemVersionQ, 0},
+    {"SYSTem:HELP:HEADers?", SCPI_SystemHelpHeadersQ, 0},
 
     {"STATus:OPERation[:EVENt]?", SCPI_StatusOperationEventQ, 0},
     {"STATus:OPERation:CONDition?", SCPI_StatusOperationConditionQ, 0},

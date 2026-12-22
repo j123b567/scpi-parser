@@ -31,7 +31,7 @@ SHAREDLIBVER = $(SHAREDLIB).$(VERSION)
 SRCS = $(addprefix src/, \
 	error.c fifo.c ieee488.c \
 	minimal.c parser.c units.c utils.c \
-	scanner.c expression.c \
+	scanner.c expression.c help.c \
 	)
 
 OBJS_STATIC = $(addprefix $(OBJDIR_STATIC)/, $(notdir $(SRCS:.c=.o)))
@@ -40,7 +40,7 @@ OBJS_SHARED = $(addprefix $(OBJDIR_SHARED)/, $(notdir $(SRCS:.c=.o)))
 HDRS = $(addprefix inc/scpi/, \
 	scpi.h constants.h error.h \
 	ieee488.h minimal.h parser.h types.h units.h \
-	expression.h \
+	expression.h help.h \
 	) \
 	$(addprefix src/, \
 	scanner_private.h utils_private.h fifo_private.h \
@@ -49,7 +49,7 @@ HDRS = $(addprefix inc/scpi/, \
 
 
 TESTS = $(addprefix $(TESTDIR)/, \
-	test_fifo.c test_scpi_utils.c test_program_data.c test_scanner.c test_parser.c\
+	test_fifo.c test_scpi_utils.c test_program_data.c test_scanner.c test_parser.c test_help.c \
 	)
 
 TESTS_OBJS = $(TESTS:.c=.o)

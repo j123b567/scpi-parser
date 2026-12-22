@@ -91,6 +91,13 @@ The number of parameters can be checked before the callback is called, compile w
 {.pattern = "OUTPut:VOLTage", .callback = SetVoltage, .params = SCPI_PARAMS(1, 2)}, /* or SCPI_PARAMS_EXACT(n), SCPI_PARAMS_MIN(n) */
 ```
 
+`SYSTem:HELP:HEADers?` (SCPI-99 Vol. 2, 21.9.1) returns all commands of the table and its subtables:
+```c
+{.pattern = "SYSTem:HELP:HEADers?", .callback = SCPI_SystemHelpHeadersQ},
+```
+
+A command and its query are reported as a pair only if their patterns differ just by the `?`. Otherwise they are listed as `/nquery/` and `/qonly/`, so write optional keywords the same way in both. Numeric suffixes are reported as `{?:?}`, because the library does not know their range. A subtable must not refer back to a table which contains it.
+
 **Supported parameter types**
 <table>
 <tr><th>Type<th>Example</tr>
