@@ -224,6 +224,22 @@ const scpi_unit_def_t scpi_units_def[] = {
 #if USE_UNITS_POWER
     {/* name */ "DBW", /* unit */ SCPI_UNIT_DBM, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_DB_POWER},
 #endif /* USE_UNITS_POWER */
+
+#if USE_UNITS_ELECTRIC
+    /* Peak, peak-to-peak and RMS amplitude, SCPI-99 Vol.1 7.5.1 */
+    {/* name */ "VPK", /* unit */ SCPI_UNIT_VOLT_PK, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
+    {/* name */ "VPP", /* unit */ SCPI_UNIT_VOLT_PP, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
+    {/* name */ "VRMS", /* unit */ SCPI_UNIT_VOLT_RMS, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
+    {/* name */ "APK", /* unit */ SCPI_UNIT_AMPER_PK, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
+    {/* name */ "APP", /* unit */ SCPI_UNIT_AMPER_PP, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
+    {/* name */ "ARMS", /* unit */ SCPI_UNIT_AMPER_RMS, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
+    {/* name */ "DBVPK", /* unit */ SCPI_UNIT_DBV_PK, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_DB_AMPLITUDE},
+    {/* name */ "DBVPP", /* unit */ SCPI_UNIT_DBV_PP, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_DB_AMPLITUDE},
+    {/* name */ "DBVRMS", /* unit */ SCPI_UNIT_DBV_RMS, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_DB_AMPLITUDE},
+    {/* name */ "DBAPK", /* unit */ SCPI_UNIT_DBA_PK, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_DB_AMPLITUDE},
+    {/* name */ "DBAPP", /* unit */ SCPI_UNIT_DBA_PP, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_DB_AMPLITUDE},
+    {/* name */ "DBARMS", /* unit */ SCPI_UNIT_DBA_RMS, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_DB_AMPLITUDE},
+#endif /* USE_UNITS_ELECTRIC */
 #endif /* USE_UNITS_AMPLITUDE */
 
 #if USE_UNITS_RATIO

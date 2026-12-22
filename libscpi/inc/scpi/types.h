@@ -389,7 +389,19 @@ extern "C" {
         SCPI_UNIT_POISE,
         SCPI_UNIT_LITER,
         SCPI_UNIT_DBV,
-        SCPI_UNIT_DBA
+        SCPI_UNIT_DBA,
+        SCPI_UNIT_VOLT_PK,
+        SCPI_UNIT_VOLT_PP,
+        SCPI_UNIT_VOLT_RMS,
+        SCPI_UNIT_AMPER_PK,
+        SCPI_UNIT_AMPER_PP,
+        SCPI_UNIT_AMPER_RMS,
+        SCPI_UNIT_DBV_PK,
+        SCPI_UNIT_DBV_PP,
+        SCPI_UNIT_DBV_RMS,
+        SCPI_UNIT_DBA_PK,
+        SCPI_UNIT_DBA_PP,
+        SCPI_UNIT_DBA_RMS
     };
     typedef enum _scpi_unit_t scpi_unit_t;
 

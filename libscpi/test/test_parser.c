@@ -1878,6 +1878,27 @@ static void testUnitDecibel(void) {
     testInvalidUnit("3 KDBM");
 }
 
+static void testUnitAmplitude(void) {
+    testUnit("3 VPK", 3, SCPI_UNIT_VOLT_PK);
+    testUnit("3 Vpp", 3, SCPI_UNIT_VOLT_PP);
+    testUnit("3 VRMS", 3, SCPI_UNIT_VOLT_RMS);
+    testUnit("3 mVrms", 3e-3, SCPI_UNIT_VOLT_RMS);
+    testUnit("3 MAVPP", 3e6, SCPI_UNIT_VOLT_PP);
+    testUnit("3 UAPK", 3e-6, SCPI_UNIT_AMPER_PK);
+    testUnit("3 APP", 3, SCPI_UNIT_AMPER_PP);
+    testUnit("3 ARMS", 3, SCPI_UNIT_AMPER_RMS);
+    testUnit("50 DBUVRMS", -70, SCPI_UNIT_DBV_RMS);
+    testUnit("50 DBVPK", 50, SCPI_UNIT_DBV_PK);
+    testUnit("50 DBMVPP", -10, SCPI_UNIT_DBV_PP);
+    testUnit("50 DBUAPK", -70, SCPI_UNIT_DBA_PK);
+    testUnit("50 DBAPP", 50, SCPI_UNIT_DBA_PP);
+    testUnit("50 DBARMS", 50, SCPI_UNIT_DBA_RMS);
+
+    testInvalidUnit("3 RMS");
+    testInvalidUnit("3 VRMSPK");
+    testInvalidUnit("3 OHMRMS");
+}
+
 static void testParamIsValid(void) {
     scpi_parameter_t param;
     scpi_error_t errCode;
@@ -2407,6 +2428,7 @@ static void testNumberToStr(void) {
 
     TEST_SCPI_NumberToStr(FALSE, 10.5, SCPI_UNIT_NONE, "10.5");
     TEST_SCPI_NumberToStr(FALSE, 10.5, SCPI_UNIT_VOLT, "10.5 V");
+    TEST_SCPI_NumberToStr(FALSE, 10.5, SCPI_UNIT_VOLT_RMS, "10.5 VRMS");
     TEST_SCPI_NumberToStr(FALSE, 10.5, SCPI_UNIT_DBV, "10.5 DBV");
     TEST_SCPI_NumberToStr(FALSE, 10.5, SCPI_UNIT_DBM, "10.5 DBM");
     TEST_SCPI_NumberToStr(TRUE, SCPI_NUM_DEF, SCPI_UNIT_NONE, "DEFault");
@@ -2842,6 +2864,7 @@ int main() {
             || (NULL == CU_add_test(pSuite, "SCPI_ParamNumber", testParamNumber))
             || (NULL == CU_add_test(pSuite, "Unit multipliers", testUnitMultipliers))
             || (NULL == CU_add_test(pSuite, "Decibel units", testUnitDecibel))
+            || (NULL == CU_add_test(pSuite, "Amplitude units", testUnitAmplitude))
             || (NULL == CU_add_test(pSuite, "SCPI_ParamIsValid", testParamIsValid))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultInt8", testResultInt8))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultUInt8", testResultUInt8))

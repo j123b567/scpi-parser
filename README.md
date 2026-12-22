@@ -119,6 +119,8 @@ const scpi_unit_def_t my_units[] = {
 
 Logarithmic units are not converted to linear ones, only to the basic reference: `50 DBUV` is -70 and `SCPI_UNIT_DBV`, `0 DBW` is 30 and `SCPI_UNIT_DBM`. They are enabled by `USE_UNITS_AMPLITUDE`, except `DBM`. The option is off by default on bare metal; set it if your instrument uses logarithmic units, SCPI-99 requires to accept all of them.
 
+The same option enables peak, peak-to-peak and RMS amplitude of voltage and current (SCPI-99 Vol. 1, 7.5.1). They are separate units: `2 MVPP` is 0.002 and `SCPI_UNIT_VOLT_PP`. Always check the returned unit and report `SCPI_ERROR_INVALID_SUFFIX` if the command does not support it.
+
 The accepted syntax is described in [doc/scpi.abnf](doc/scpi.abnf).
 
 **Input processing**
