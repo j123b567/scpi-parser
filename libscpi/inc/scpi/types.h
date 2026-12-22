@@ -204,7 +204,7 @@ extern "C" {
     typedef scpi_result_t(*scpi_write_control_t)(scpi_t * context, scpi_ctrl_name_t ctrl, scpi_reg_val_t val);
     typedef int (*scpi_error_callback_t)(scpi_t * context, int_fast16_t error);
 
-    /* scpi lexer */
+    /* program message tokens */
     enum _scpi_token_type_t {
         SCPI_TOKEN_COMMA,
         SCPI_TOKEN_SEMICOLON,
@@ -290,14 +290,6 @@ extern "C" {
         SCPI_INPUT_DISCARD
     };
     typedef enum _scpi_input_action_t scpi_input_action_t;
-
-    struct _scpi_parser_state_t {
-        scpi_token_t programHeader;
-        scpi_token_t programData;
-        int numberOfParameters;
-        message_termination_t termination;
-    };
-    typedef struct _scpi_parser_state_t scpi_parser_state_t;
 
     typedef scpi_result_t(*scpi_command_callback_t)(scpi_t *);
 

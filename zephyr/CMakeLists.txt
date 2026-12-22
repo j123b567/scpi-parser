@@ -13,8 +13,6 @@ zephyr_library_sources(
 	../libscpi/src/fifo.c
 	../libscpi/src/fifo_private.h
 	../libscpi/src/ieee488.c
-	../libscpi/src/lexer.c
-	../libscpi/src/lexer_private.h
 	../libscpi/src/minimal.c
 	../libscpi/src/parser.c
 	../libscpi/src/parser_private.h
