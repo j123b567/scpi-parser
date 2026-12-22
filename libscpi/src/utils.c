@@ -50,9 +50,6 @@
 #include <strings.h>
 #endif
 
-static size_t patternSeparatorShortPos(const char * pattern, size_t len);
-static size_t patternSeparatorPos(const char * pattern, size_t len);
-static size_t cmdSeparatorPos(const char * cmd, size_t len);
 
 /**
  * Find the first occurrence in str of a character in set.
@@ -387,35 +384,6 @@ scpi_bool_t compareStr(const char * str1, size_t len1, const char * str2, size_t
     return FALSE;
 }
 
-/**
- * Read numeric suffix of a program mnemonic
- * @param str
- * @param len
- * @param num the number, written only if len > 0 and the result is MATCH_OK
- * @return MATCH_OK, MATCH_SUFFIX_OUT_OF_RANGE if the number does not fit
- *         int32_t, MATCH_NONE if it is no number
- */
-static match_result_t numericSuffix(const char * str, size_t len, int32_t * num) {
-    match_result_t result = MATCH_OK;
-    int32_t tmpNum = 0;
-    size_t i;
-
-    for (i = 0; i < len; i++) {
-        if (!isdigit((unsigned char) str[i])) {
-            return MATCH_NONE;
-        }
-        if (tmpNum > (0x7FFFFFFFL - (str[i] - '0')) / 10) {
-            result = MATCH_SUFFIX_OUT_OF_RANGE;
-        } else {
-            tmpNum = tmpNum * 10 + (str[i] - '0');
-        }
-    }
-    if ((result == MATCH_OK) && num && (len > 0)) {
-        *num = tmpNum;
-    }
-    return result;
-}
-
 /* IEEE 488.2 7.4.1.2 */
 scpi_bool_t isWhiteSpace(int c) {
     return (c >= 0 && c <= 0x20 && c != '\n') ? TRUE : FALSE;
@@ -437,262 +405,278 @@ size_t skipWhitespace(const char * cmd, size_t len) {
     return len;
 }
 
+static int isLower(char c) {
+    return (c >= 'a') && (c <= 'z');
+}
+
+static char lowerCase(char c) {
+    return ((c >= 'A') && (c <= 'Z')) ? (char) (c + ('a' - 'A')) : c;
+}
+
+static int isPatternSeparator(char c) {
+    return (c == '\0') || (c == ':') || (c == '?') || (c == '[') || (c == ']');
+}
+
 /**
- * Pattern is composed from upper case an lower case letters. This function
- * search the first lowercase letter
- * @param pattern
- * @param len - max search length
- * @return position of separator or len
+ * Match one keyword, its pattern is in format UPPERCASElowercase, with '#' for
+ * a numeric suffix
+ * @param pattern - moved after the keyword if it matches
+ * @param str - moved after the keyword if it matches
+ * @param end - end of str
+ * @param num - numeric suffix if there is any and it fits int32_t, or NULL
+ * @return MATCH_OK, MATCH_SUFFIX_OUT_OF_RANGE or MATCH_NONE
  */
-static size_t patternSeparatorShortPos(const char * pattern, size_t len) {
-    size_t i;
-    for (i = 0; (i < len) && pattern[i]; i++) {
-        if (islower((unsigned char) pattern[i])) {
-            return i;
+static match_result_t matchKeyword(const char ** pattern, const char ** str, const char * end, int32_t * num) {
+    match_result_t result = MATCH_OK;
+    const char * p = *pattern;
+    const char * s = *str;
+    const char * digits;
+    int32_t value = 0;
+    int lower = 0;
+
+    while ((s < end) && (lowerCase(*p) == lowerCase(*s))) {
+        if (isPatternSeparator(*p) || (*p == '#')) {
+            break;
+        }
+        lower |= isLower(*p);
+        p++;
+        s++;
+    }
+    if (!lower && isLower(*p)) {
+        /* short form */
+        while (!isPatternSeparator(*p) && (*p != '#')) {
+            p++;
         }
     }
-    return i;
-}
-
-/**
- * Find pattern separator position
- * @param pattern
- * @param len - max search length
- * @return position of separator or len
- */
-static size_t patternSeparatorPos(const char * pattern, size_t len) {
-    size_t i;
-    for (i = 0; (i < len) && (pattern[i] != '?') && (pattern[i] != ':') && (pattern[i] != '[') && (pattern[i] != ']'); i++) {
+    digits = s;
+    if (*p == '#') {
+        p++;
+        for (; (s < end) && isdigit((unsigned char) *s); s++) {
+            if (value > (0x7FFFFFFFL - (*s - '0')) / 10) {
+                result = MATCH_SUFFIX_OUT_OF_RANGE;
+            } else {
+                value = value * 10 + (*s - '0');
+            }
+        }
     }
-    return i;
-}
-
-/**
- * Find command separator position
- * @param cmd - input command
- * @param len - max search length
- * @return position of separator or len
- */
-static size_t cmdSeparatorPos(const char * cmd, size_t len) {
-    size_t i;
-    for (i = 0; (i < len) && (cmd[i] != ':') && (cmd[i] != '?'); i++) {
+    if ((p == *pattern) || !isPatternSeparator(*p) || ((s < end) && (*s != ':') && (*s != '?'))) {
+        return MATCH_NONE;
     }
-    return i;
+    if (num && (s > digits) && (result == MATCH_OK)) {
+        *num = value;
+    }
+    *pattern = p;
+    *str = s;
+    return result;
 }
 
 /**
- * Match pattern and str. Pattern is in format UPPERCASElowercase
+ * Match keyword and str. Pattern is in format UPPERCASElowercase
  * @param pattern
- * @param pattern_len
  * @param str
  * @param str_len
- * @return result of numericSuffix for numeric patterns, MATCH_OK or MATCH_NONE otherwise
+ * @param num - see matchKeyword
+ * @return MATCH_OK, MATCH_SUFFIX_OUT_OF_RANGE or MATCH_NONE
  */
-match_result_t matchPattern(const char * pattern, size_t pattern_len, const char * str, size_t str_len, int32_t * num) {
-    scpi_bool_t numeric = (pattern_len > 0) && (pattern[pattern_len - 1] == '#');
-    size_t short_len;
-    size_t i = 0;
+match_result_t matchPattern(const char * pattern, const char * str, size_t str_len, int32_t * num) {
+    const char * end = str + str_len;
+    match_result_t result = matchKeyword(&pattern, &str, end, num);
 
-    if (numeric) {
-        pattern_len--;
-    }
-    while ((i < pattern_len) && (i < str_len)
-            && (tolower((unsigned char) pattern[i]) == tolower((unsigned char) str[i]))) {
-        i++;
-    }
-    if (i < pattern_len) {
-        short_len = patternSeparatorShortPos(pattern, pattern_len);
-        if (i != short_len) {
+    return (*pattern || (str < end)) ? MATCH_NONE : result;
+}
+
+struct _match_t {
+    /* command header without the first ':' */
+    const char * start;
+    const char * end;
+    int32_t * numbers;
+    size_t numbers_len;
+    int32_t default_value;
+    /* the only command to find, or NULL for any */
+    const scpi_command_t * command;
+    const scpi_command_t * found;
+};
+typedef struct _match_t match_t;
+
+#if USE_COMMAND_SUBTABLES
+#define SUBTABLE(command) ((command)->commands)
+#else
+#define SUBTABLE(command) ((const scpi_command_t *) NULL)
+#endif
+
+static match_result_t matchTable(match_t * m, const scpi_command_t * table, const char * cmd, size_t idx);
+
+/**
+ * Match the rest of a command, try both to use and to omit each optional part
+ * @param m
+ * @param table - table to continue with after the pattern, or NULL
+ * @param pattern - rest of the pattern
+ * @param cmd - rest of the command
+ * @param idx - index of the next number
+ * @param brackets - number of open brackets in the pattern before
+ * @return see matchCommand
+ */
+static match_result_t matchRest(match_t * m, const scpi_command_t * table, const char * pattern, const char * cmd, size_t idx, int brackets) {
+    match_result_t result = MATCH_OK;
+    match_result_t match;
+    int32_t num;
+
+    for (;;) {
+        switch (*pattern) {
+            case '\0':
+                if (table && (brackets == 0)) {
+                    match = matchTable(m, table, cmd, idx);
+                    return (match == MATCH_OK) ? result : match;
+                }
+                return ((cmd == m->end) && (brackets == 0)) ? result : MATCH_NONE;
+            case '?':
+                return (!table && (cmd + 1 == m->end) && (*cmd == '?') && (pattern[1] == '\0') && (brackets == 0)) ? result : MATCH_NONE;
+            case ']':
+                if (brackets == 0) {
+                    return MATCH_NONE;
+                }
+                brackets--;
+                pattern++;
+                continue;
+            case '[':
+            {
+                int open = 0;
+
+                match = matchRest(m, table, pattern + 1, cmd, idx, brackets + 1);
+                if (match != MATCH_NONE) {
+                    return (match == MATCH_OK) ? result : match;
+                }
+                do {
+                    if (*pattern == '[') {
+                        open++;
+                    } else if (*pattern == ']') {
+                        open--;
+                    } else if (*pattern == '#') {
+                        if (idx < m->numbers_len) {
+                            m->numbers[idx] = m->default_value;
+                        }
+                        idx++;
+                    } else if (*pattern == '\0') {
+                        return MATCH_NONE;
+                    }
+                    pattern++;
+                } while (open > 0);
+                continue;
+            }
+            case ':':
+                pattern++;
+                if (cmd != m->start) {
+                    if ((cmd == m->end) || (*cmd != ':')) {
+                        return MATCH_NONE;
+                    }
+                    cmd++;
+                }
+                break;
+            default:
+                break;
+        }
+
+        num = m->default_value;
+        match = matchKeyword(&pattern, &cmd, m->end, &num);
+        if (match == MATCH_NONE) {
             return MATCH_NONE;
+        } else if (match == MATCH_SUFFIX_OUT_OF_RANGE) {
+            result = match;
+        }
+        if (pattern[-1] == '#') {
+            if (idx < m->numbers_len) {
+                m->numbers[idx] = num;
+            }
+            idx++;
         }
     }
-    return numeric ? numericSuffix(str + i, str_len - i, num) : ((i == str_len) ? MATCH_OK : MATCH_NONE);
+}
+
+/**
+ * Find the first command of the table which matches the rest of a command
+ * @param m
+ * @param table
+ * @param cmd - rest of the command
+ * @param idx - index of the next number
+ * @return see matchCommand
+ */
+static match_result_t matchTable(match_t * m, const scpi_command_t * table, const char * cmd, size_t idx) {
+    match_result_t result = MATCH_NONE;
+    match_result_t match;
+    const char * first = cmd + ((cmd < m->end) && (*cmd == ':'));
+    char letter = (first < m->end) ? *first : '\0';
+
+    for (; table->pattern != NULL; table++) {
+        if (m->command && (m->command != table) && !SUBTABLE(table)) {
+            continue;
+        }
+        /* skip most of other commands quickly, letters differ in low 5 bits */
+        if ((table->pattern[0] != '[') && ((table->pattern[table->pattern[0] == ':'] ^ letter) & 0x1f)) {
+            continue;
+        }
+        match = matchRest(m, SUBTABLE(table), table->pattern, cmd, idx, 0);
+        if (match == MATCH_OK) {
+            if (!SUBTABLE(table)) {
+                m->found = table;
+            }
+            return MATCH_OK;
+        } else if (match != MATCH_NONE) {
+            result = match;
+        }
+    }
+    return result;
+}
+
+static void initMatch(match_t * m, const char * cmd, size_t len, int32_t *numbers, size_t numbers_len, int32_t default_value) {
+    m->end = cmd + len;
+    /* ":*IDN?" is an error */
+    if ((len > 1) && (cmd[0] == ':') && (cmd[1] != '*')) {
+        cmd++;
+    }
+    m->start = cmd;
+    m->numbers = numbers;
+    m->numbers_len = numbers ? numbers_len : 0;
+    m->default_value = default_value;
+    m->command = NULL;
+}
+
+/**
+ * Find command in the table of commands
+ * @param table
+ * @param command - in: the only command to find, or NULL for any,
+ *                  out: the found command if the result is MATCH_OK
+ * @param cmd - command header
+ * @param len - length of cmd
+ * @return see matchCommand
+ */
+match_result_t findCommand(const scpi_command_t * table, const scpi_command_t ** command, const char * cmd, size_t len, int32_t *numbers, size_t numbers_len, int32_t default_value) {
+    match_t m;
+    match_result_t result = MATCH_NONE;
+
+    initMatch(&m, cmd, len, numbers, numbers_len, default_value);
+    m.command = *command;
+    if (len > 0) {
+        result = matchTable(&m, table, m.start, 0);
+    }
+    if (result == MATCH_OK) {
+        *command = m.found;
+    }
+    return result;
 }
 
 /**
  * Compare pattern and command
  * @param pattern eg. [:MEASure]:VOLTage:DC?
  * @param cmd - command
- * @param len - max search length
+ * @param len - length of cmd
  * @return MATCH_OK if pattern matches, MATCH_SUFFIX_OUT_OF_RANGE if it matches
  *         except a numeric suffix out of range, MATCH_NONE otherwise
  */
 match_result_t matchCommand(const char * pattern, const char * cmd, size_t len, int32_t *numbers, size_t numbers_len, int32_t default_value) {
-#define SKIP_PATTERN(n) do {pattern_ptr += (n);  pattern_len -= (n);} while(0)
-#define SKIP_CMD(n) do {cmd_ptr += (n);  cmd_len -= (n);} while(0)
+    match_t m;
 
-    match_result_t result = MATCH_NONE;
-    match_result_t suffix = MATCH_OK;
-    match_result_t match;
-    int brackets = 0;
-    int cmd_sep_pos = 0;
-
-    size_t numbers_idx = 0;
-    int32_t *number_ptr = NULL;
-
-    const char * pattern_ptr = pattern;
-    int pattern_len = strlen(pattern);
-
-    const char * cmd_ptr = cmd;
-    size_t cmd_len = SCPIDEFINE_strnlen(cmd, len);
-
-    /* both commands are query commands? */
-    if (pattern_len > 0 && pattern_ptr[pattern_len - 1] == '?') {
-        if (cmd_len > 0 && cmd_ptr[cmd_len - 1] == '?') {
-            cmd_len -= 1;
-            pattern_len -= 1;
-        } else {
-            return MATCH_NONE;
-        }
-    }
-
-    /* now support optional keywords in pattern style, e.g. [:MEASure]:VOLTage:DC? */
-    if (pattern_ptr[0] == '[') { /* skip first '[' */
-        SKIP_PATTERN(1);
-        brackets++;
-    }
-    if (pattern_ptr[0] == ':') { /* skip first ':' */
-        SKIP_PATTERN(1);
-    }
-
-    if (cmd_len > 0 && cmd_ptr[0] == ':') {
-        /* handle errornouse ":*IDN?" */
-        if (cmd_len >= 2) {
-            if (cmd_ptr[1] != '*') {
-                SKIP_CMD(1);
-            } else {
-                return MATCH_NONE;
-            }
-        }
-    }
-
-    while (1) {
-        int pattern_sep_pos = patternSeparatorPos(pattern_ptr, pattern_len);
-
-        cmd_sep_pos = cmdSeparatorPos(cmd_ptr, cmd_len);
-
-        if ((pattern_sep_pos > 0) && pattern_ptr[pattern_sep_pos - 1] == '#') {
-            if (numbers && (numbers_idx < numbers_len)) {
-                number_ptr = numbers + numbers_idx;
-                *number_ptr = default_value; /* default value */
-            } else {
-                number_ptr = NULL;
-            }
-            numbers_idx++;
-        } else {
-            number_ptr = NULL;
-        }
-
-        match = matchPattern(pattern_ptr, pattern_sep_pos, cmd_ptr, cmd_sep_pos, number_ptr);
-        if (match != MATCH_NONE) {
-            if (match == MATCH_SUFFIX_OUT_OF_RANGE) {
-                suffix = match;
-            }
-            SKIP_PATTERN(pattern_sep_pos);
-            SKIP_CMD(cmd_sep_pos);
-            result = MATCH_OK;
-
-            /* command is complete */
-            if ((pattern_len == 0) && (cmd_len == 0)) {
-                break;
-            }
-
-            /* pattern complete, but command not */
-            if ((pattern_len == 0) && (cmd_len > 0)) {
-                result = MATCH_NONE;
-                break;
-            }
-
-            /* command complete, but pattern not */
-            if (cmd_len == 0) {
-                /* verify all subsequent pattern parts are also optional */
-                while (pattern_len > 0) {
-                    pattern_sep_pos = patternSeparatorPos(pattern_ptr, pattern_len);
-                    if ((pattern_sep_pos > 0) && (pattern_ptr[pattern_sep_pos - 1] == '#')) {
-                        if (numbers && (numbers_idx < numbers_len)) {
-                            numbers[numbers_idx] = default_value;
-                        }
-                        numbers_idx++;
-                    }
-                    switch (pattern_ptr[pattern_sep_pos]) {
-                        case '[':
-                            brackets++;
-                            break;
-                        case ']':
-                            brackets--;
-                            break;
-                        default:
-                            break;
-                    }
-                    SKIP_PATTERN(pattern_sep_pos + 1);
-                    if (brackets == 0) {
-                        if ((pattern_len > 0) && (pattern_ptr[0] == '[')) {
-                            continue;
-                        } else {
-                            break;
-                        }
-                    }
-                }
-                if (pattern_len != 0) {
-                    result = MATCH_NONE;
-                }
-                break; /* exist optional keyword, command is complete */
-            }
-
-            /* both command and patter contains command separator at this position */
-            if ((pattern_len > 0)
-                    && ((pattern_ptr[0] == cmd_ptr[0])
-                    && (pattern_ptr[0] == ':'))) {
-                SKIP_PATTERN(1);
-                SKIP_CMD(1);
-            } else if ((pattern_len > 1)
-                    && (pattern_ptr[1] == cmd_ptr[0])
-                    && (pattern_ptr[0] == '[')
-                    && (pattern_ptr[1] == ':')) {
-                SKIP_PATTERN(2); /* for skip '[' in "[:" */
-                SKIP_CMD(1);
-                brackets++;
-            } else if ((pattern_len > 1) && (brackets > 0)
-                    && (pattern_ptr[1] == cmd_ptr[0])
-                    && (pattern_ptr[0] == ']')
-                    && (pattern_ptr[1] == ':')) {
-                SKIP_PATTERN(2); /* for skip ']' in "]:" */
-                SKIP_CMD(1);
-                brackets--;
-            } else if ((pattern_len > 2) && (brackets > 0)
-                    && (pattern_ptr[2] == cmd_ptr[0])
-                    && (pattern_ptr[0] == ']')
-                    && (pattern_ptr[1] == '[')
-                    && (pattern_ptr[2] == ':')) {
-                SKIP_PATTERN(3); /* for skip '][' in "][:" */
-                SKIP_CMD(1);
-                /* brackets++; */
-                /* brackets--; */
-            } else {
-                result = MATCH_NONE;
-                break;
-            }
-        } else {
-            SKIP_PATTERN(pattern_sep_pos);
-            if ((brackets > 0) && (pattern_ptr[0] == ']') && (pattern_ptr[1] == ':')) {
-                SKIP_PATTERN(2); /* for skip ']' in "]:" , pattern_ptr continue, while cmd_ptr remain unchanged */
-                brackets--;
-            } else if ((pattern_len > 2) && (brackets > 0) && (pattern_ptr[0] == ']')
-                    && (pattern_ptr[1] == '[')
-                    && (pattern_ptr[2] == ':')) {
-                SKIP_PATTERN(3); /* for skip ']' in "][:" , pattern_ptr continue, while cmd_ptr remain unchanged */
-                /* brackets++; */
-                /* brackets--; */
-            } else {
-                result = MATCH_NONE;
-                break;
-            }
-        }
-    }
-
-    return ((result == MATCH_OK) && (brackets == 0)) ? suffix : MATCH_NONE;
-#undef SKIP_PATTERN
-#undef SKIP_CMD
+    initMatch(&m, cmd, len, numbers, numbers_len, default_value);
+    return (len == 0) ? MATCH_NONE : matchRest(&m, NULL, pattern, m.start, 0, 0);
 }
 
 /**

@@ -402,6 +402,22 @@ static scpi_result_t My_CoreTstQ(scpi_t * context) {
     return SCPI_RES_OK;
 }
 
+#if USE_COMMAND_SUBTABLES
+/* patterns continue after the prefix "MEASure" */
+static const scpi_command_t measure_commands[] = {
+    {.pattern = ":VOLTage:DC?", .callback = DMM_MeasureVoltageDcQ,},
+    {.pattern = ":VOLTage:DC:RATio?", .callback = SCPI_StubQ,},
+    {.pattern = ":VOLTage:AC?", .callback = DMM_MeasureVoltageAcQ,},
+    {.pattern = ":CURRent:DC?", .callback = SCPI_StubQ,},
+    {.pattern = ":CURRent:AC?", .callback = SCPI_StubQ,},
+    {.pattern = ":RESistance?", .callback = SCPI_StubQ,},
+    {.pattern = ":FRESistance?", .callback = SCPI_StubQ,},
+    {.pattern = ":FREQuency?", .callback = SCPI_StubQ,},
+    {.pattern = ":PERiod?", .callback = SCPI_StubQ,},
+    SCPI_CMD_LIST_END
+};
+#endif /* USE_COMMAND_SUBTABLES */
+
 const scpi_command_t scpi_commands[] = {
     /* IEEE Mandated Commands (SCPI std V1999.0 4.1.1) */
     { .pattern = "*CLS", .callback = SCPI_CoreCls,},
@@ -436,8 +452,11 @@ const scpi_command_t scpi_commands[] = {
     {.pattern = "STATus:PRESet", .callback = SCPI_StatusPreset,},
 
     /* DMM */
-    {.pattern = "MEASure:VOLTage:DC?", .callback = DMM_MeasureVoltageDcQ,},
     {.pattern = "CONFigure:VOLTage:DC", .callback = DMM_ConfigureVoltageDc,},
+#if USE_COMMAND_SUBTABLES
+    {.pattern = "MEASure", .commands = measure_commands,},
+#else
+    {.pattern = "MEASure:VOLTage:DC?", .callback = DMM_MeasureVoltageDcQ,},
     {.pattern = "MEASure:VOLTage:DC:RATio?", .callback = SCPI_StubQ,},
     {.pattern = "MEASure:VOLTage:AC?", .callback = DMM_MeasureVoltageAcQ,},
     {.pattern = "MEASure:CURRent:DC?", .callback = SCPI_StubQ,},
@@ -446,10 +465,15 @@ const scpi_command_t scpi_commands[] = {
     {.pattern = "MEASure:FRESistance?", .callback = SCPI_StubQ,},
     {.pattern = "MEASure:FREQuency?", .callback = SCPI_StubQ,},
     {.pattern = "MEASure:PERiod?", .callback = SCPI_StubQ,},
+#endif /* USE_COMMAND_SUBTABLES */
 
     {.pattern = "SYSTem:COMMunication:TCPIP:CONTROL?", .callback = SCPI_SystemCommTcpipControlQ,},
 
+#if USE_COMMAND_PARAMS
+    {.pattern = "TEST:BOOL", .callback = TEST_Bool, .params = SCPI_PARAMS_EXACT(1),},
+#else
     {.pattern = "TEST:BOOL", .callback = TEST_Bool,},
+#endif /* USE_COMMAND_PARAMS */
     {.pattern = "TEST:CHOice?", .callback = TEST_ChoiceQ,},
     {.pattern = "TEST#:NUMbers#", .callback = TEST_Numbers,},
     {.pattern = "TEST:TEXT", .callback = TEST_Text,},

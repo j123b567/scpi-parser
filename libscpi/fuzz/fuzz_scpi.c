@@ -424,6 +424,15 @@ static scpi_result_t ErrorPush(scpi_t * context) {
     return (err & 1) ? SCPI_RES_ERR : SCPI_RES_OK;
 }
 
+#if USE_COMMAND_SUBTABLES
+static const scpi_command_t subtable[] = {
+    {.pattern = "", .callback = CommandNumbers,},
+    {.pattern = "?", .callback = CommandNumbers,},
+    {.pattern = "[:DEEP#]:LEVel#?", .callback = CommandNumbers,},
+    SCPI_CMD_LIST_END
+};
+#endif
+
 static const scpi_command_t fuzz_commands[] = {
     {.pattern = "*CLS", .callback = SCPI_CoreCls,},
     {.pattern = "*ESE", .callback = SCPI_CoreEse,},
@@ -473,11 +482,17 @@ static const scpi_command_t fuzz_commands[] = {
     {.pattern = "TEST#:NUMbers#", .callback = CommandNumbers,},
 #endif
     {.pattern = "TEST#:NUMbers#:DEEP#?", .callback = CommandNumbers,},
+#if USE_COMMAND_SUBTABLES
+    {.pattern = "TEST#[:SUBTable#]", .commands = subtable,},
+#endif
     {.pattern = "[OPTional]:NODE[:DEFault]", .callback = ParamGeneric,},
     {.pattern = "REGister", .callback = Register,},
     {.pattern = "ERRor:PUSH", .callback = ErrorPush,},
     {.pattern = "[:SOURce]:VOLTage[:LEVel][:IMMediate]", .callback = ParamGeneric,},
     {.pattern = "FAIL", .callback = Fail,},
+#if USE_COMMAND_PARAMS
+    {.pattern = "PARam:COUNt?", .callback = ParamGeneric, .params = SCPI_PARAMS(1, 2),},
+#endif
     {.pattern = "STUB", .callback = SCPI_Stub,},
     {.pattern = "STUB?", .callback = SCPI_StubQ,},
     {.pattern = "NULL:CALLback",},

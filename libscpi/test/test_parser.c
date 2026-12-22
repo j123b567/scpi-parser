@@ -2351,6 +2351,145 @@ static void testNumberToStr(void) {
     TEST_SCPI_NumberToStr_limited(TRUE, SCPI_NUM_DEF, SCPI_UNIT_NONE, "DEFault", 9);
 }
 
+#if USE_COMMAND_SUBTABLES
+static scpi_result_t subtable_command(scpi_t * context) {
+    int32_t numbers[3] = {0, 0, 0};
+
+    SCPI_CommandNumbers(context, numbers, 3, -1);
+    SCPI_ResultInt32(context, numbers[0]);
+    SCPI_ResultInt32(context, numbers[1]);
+    SCPI_ResultInt32(context, numbers[2]);
+    SCPI_ResultText(context, context->param_list.cmd->pattern);
+    SCPI_ResultBool(context, SCPI_IsCmd(context, "OUTP3:VOLT:LEV2?"));
+    return SCPI_RES_OK;
+}
+
+static const scpi_command_t subtable_level[] = {
+    {.pattern = "", .callback = subtable_command,},
+    {.pattern = "?", .callback = subtable_command,},
+    {.pattern = "[:IMMediate]:AMPLitude#?", .callback = subtable_command,},
+    SCPI_CMD_LIST_END
+};
+
+static const scpi_command_t subtable_voltage[] = {
+    {.pattern = ":PROTection?", .callback = subtable_command,},
+    {.pattern = ":LEVel#", .commands = subtable_level,},
+    {.pattern = ":LEVel#:STEP?", .callback = subtable_command,},
+    SCPI_CMD_LIST_END
+};
+
+static const scpi_command_t subtable_root[] = {
+    {.pattern = "*IDN?", .callback = SCPI_CoreIdnQ,},
+    {.pattern = "OUTPut#[:SOURce]:VOLTage", .commands = subtable_voltage,},
+    {.pattern = "[:SENSe#]:CURRent[:DC]", .commands = subtable_voltage,},
+    {.pattern = "OUTPut#:VOLTage:RANGe?", .callback = subtable_command,},
+    {.pattern = "WRONg?", .commands = subtable_voltage,},
+    SCPI_CMD_LIST_END
+};
+
+static void testCommandSubtables(void) {
+    scpi_t context;
+    char buffer[64];
+    scpi_error_t queue[3];
+
+#define TEST_SUBTABLE(cmd, output, error) do {                  \
+    output_buffer_clear();                                      \
+    error_buffer_clear();                                       \
+    SCPI_Input(&context, cmd "\n", strlen(cmd "\n"));           \
+    CU_ASSERT_STRING_EQUAL(output_buffer, output);              \
+    CU_ASSERT_EQUAL(err_buffer[0], error);                      \
+    CU_ASSERT_EQUAL(SCPI_ErrorCount(&context), (error) ? 1 : 0); \
+    SCPI_ErrorClear(&context);                                  \
+} while (0)
+
+    SCPI_Init(&context, subtable_root, &scpi_interface, scpi_units_def,
+            "MA", "IN", NULL, "VER", buffer, sizeof (buffer), queue, 3);
+
+    TEST_SUBTABLE("*IDN?", "MA,IN,0,VER" SCPI_LINE_ENDING, 0);
+    TEST_SUBTABLE("OUTP3:VOLT:PROT?", "3,0,0,\":PROTection?\",0" SCPI_LINE_ENDING, 0);
+    TEST_SUBTABLE(":output:source:voltage:prot?", "-1,0,0,\":PROTection?\",0" SCPI_LINE_ENDING, 0);
+    TEST_SUBTABLE("OUTP3:VOLT:LEV2", "3,2,0,\"\",0" SCPI_LINE_ENDING, 0);
+    TEST_SUBTABLE("OUTP3:VOLT:LEV2?", "3,2,0,\"?\",1" SCPI_LINE_ENDING, 0);
+    TEST_SUBTABLE("OUTP3:VOLT:LEV2:AMPL4?", "3,2,4,\"[:IMMediate]:AMPLitude#?\",0" SCPI_LINE_ENDING, 0);
+    TEST_SUBTABLE("OUTP3:VOLT:LEV:IMM:AMPL?", "3,-1,-1,\"[:IMMediate]:AMPLitude#?\",0" SCPI_LINE_ENDING, 0);
+    /* continue after a subtable without a match */
+    TEST_SUBTABLE("OUTP3:VOLT:LEV2:STEP?", "3,2,0,\":LEVel#:STEP?\",0" SCPI_LINE_ENDING, 0);
+    TEST_SUBTABLE("OUTP3:VOLT:RANG?", "3,0,0,\"OUTPut#:VOLTage:RANGe?\",0" SCPI_LINE_ENDING, 0);
+    /* one subtable with more prefixes */
+    TEST_SUBTABLE("CURR:PROT?", "-1,0,0,\":PROTection?\",0" SCPI_LINE_ENDING, 0);
+    TEST_SUBTABLE("SENS7:CURR:DC:LEV5:AMPL6?", "7,5,6,\"[:IMMediate]:AMPLitude#?\",0" SCPI_LINE_ENDING, 0);
+    /* relative header */
+    TEST_SUBTABLE("OUTP3:VOLT:PROT?;LEV2?", "3,0,0,\":PROTection?\",0;3,2,0,\"?\",1" SCPI_LINE_ENDING, 0);
+    /* a prefix is no command */
+    TEST_SUBTABLE("OUTP3:VOLT", "", SCPI_ERROR_UNDEFINED_HEADER);
+    TEST_SUBTABLE("OUTP3:VOLT?", "", SCPI_ERROR_UNDEFINED_HEADER);
+    TEST_SUBTABLE("WRON?", "", SCPI_ERROR_UNDEFINED_HEADER);
+    TEST_SUBTABLE("PROT?", "", SCPI_ERROR_UNDEFINED_HEADER);
+    TEST_SUBTABLE("OUTP3:VOLT:LEV2:IMM?", "", SCPI_ERROR_UNDEFINED_HEADER);
+    TEST_SUBTABLE("OUTP99999999999:VOLT:LEV?", "", SCPI_ERROR_HEADER_SUFFIX_OUTOFRANGE);
+    TEST_SUBTABLE("OUTP3:VOLT:LEV99999999999?", "", SCPI_ERROR_HEADER_SUFFIX_OUTOFRANGE);
+}
+#endif /* USE_COMMAND_SUBTABLES */
+
+#if USE_COMMAND_PARAMS
+static scpi_result_t params_command(scpi_t * context) {
+    int32_t value;
+
+    SCPI_ResultInt32(context, 1);
+    while (SCPI_ParamInt32(context, &value, FALSE)) {
+    }
+    return SCPI_RES_OK;
+}
+
+static const scpi_command_t params_commands[] = {
+    {.pattern = "ANY?", .callback = params_command,},
+    {.pattern = "NONE?", .callback = params_command, .params = SCPI_PARAMS_NONE,},
+    {.pattern = "TWO?", .callback = params_command, .params = SCPI_PARAMS_EXACT(2),},
+    {.pattern = "MIN?", .callback = params_command, .params = SCPI_PARAMS_MIN(1),},
+    {.pattern = "RANGe?", .callback = params_command, .params = SCPI_PARAMS(1, 2),},
+    {.pattern = "WRONg?", .callback = params_command, .params = 2,},
+    {.pattern = "EMPTy", .params = SCPI_PARAMS_NONE,},
+    SCPI_CMD_LIST_END
+};
+
+static void testCommandParams(void) {
+    scpi_t context;
+    char buffer[64];
+    scpi_error_t queue[3];
+
+#define TEST_PARAMS(cmd, output, error) do {                    \
+    output_buffer_clear();                                      \
+    error_buffer_clear();                                       \
+    CU_ASSERT_EQUAL(SCPI_Input(&context, cmd "\n", strlen(cmd "\n")), (error) == 0); \
+    CU_ASSERT_STRING_EQUAL(output_buffer, output);              \
+    CU_ASSERT_EQUAL(err_buffer[0], error);                      \
+    CU_ASSERT_EQUAL(SCPI_ErrorCount(&context), (error) ? 1 : 0); \
+    SCPI_ErrorClear(&context);                                  \
+} while (0)
+
+    SCPI_Init(&context, params_commands, &scpi_interface, scpi_units_def,
+            "MA", "IN", NULL, "VER", buffer, sizeof (buffer), queue, 3);
+
+    TEST_PARAMS("ANY?", "1" SCPI_LINE_ENDING, 0);
+    TEST_PARAMS("ANY? 1,2,3", "1" SCPI_LINE_ENDING, 0);
+    TEST_PARAMS("NONE?", "1" SCPI_LINE_ENDING, 0);
+    TEST_PARAMS("NONE? 1", "", SCPI_ERROR_PARAMETER_NOT_ALLOWED);
+    TEST_PARAMS("TWO?", "", SCPI_ERROR_MISSING_PARAMETER);
+    TEST_PARAMS("TWO? 1", "", SCPI_ERROR_MISSING_PARAMETER);
+    TEST_PARAMS("TWO? 1,2", "1" SCPI_LINE_ENDING, 0);
+    TEST_PARAMS("TWO? 1,2,3", "", SCPI_ERROR_PARAMETER_NOT_ALLOWED);
+    TEST_PARAMS("MIN?", "", SCPI_ERROR_MISSING_PARAMETER);
+    TEST_PARAMS("MIN? 1,2,3,4,5", "1" SCPI_LINE_ENDING, 0);
+    TEST_PARAMS("RANG?", "", SCPI_ERROR_MISSING_PARAMETER);
+    TEST_PARAMS("RANG? 1,2", "1" SCPI_LINE_ENDING, 0);
+    TEST_PARAMS("RANG? 1,2,3", "", SCPI_ERROR_PARAMETER_NOT_ALLOWED);
+    TEST_PARAMS("WRON? 1,2", "", SCPI_ERROR_SYSTEM_ERROR);
+    TEST_PARAMS("EMPT", "", 0);
+    TEST_PARAMS("EMPT 1", "", SCPI_ERROR_PARAMETER_NOT_ALLOWED);
+    TEST_PARAMS("ANY?;NONE? 1;NONE?", "1;1" SCPI_LINE_ENDING, SCPI_ERROR_PARAMETER_NOT_ALLOWED);
+}
+#endif /* USE_COMMAND_PARAMS */
+
 static void testErrorQueueZeroSize(void) {
     scpi_t context;
     char buffer[16];
@@ -2607,6 +2746,12 @@ int main() {
             || (NULL == CU_add_test(pSuite, "SCPI_NumberToStr", testNumberToStr))
             || (NULL == CU_add_test(pSuite, "SCPI_ErrorQueue", testErrorQueue))
             || (NULL == CU_add_test(pSuite, "SCPI_ErrorPush ESR bits", testErrorEsrBits))
+#if USE_COMMAND_PARAMS
+            || (NULL == CU_add_test(pSuite, "Command params", testCommandParams))
+#endif
+#if USE_COMMAND_SUBTABLES
+            || (NULL == CU_add_test(pSuite, "Command subtables", testCommandSubtables))
+#endif
             || (NULL == CU_add_test(pSuite, "SCPI_ErrorQueue zero size", testErrorQueueZeroSize))
             || (NULL == CU_add_test(pSuite, "Incomplete arbitrary parameter", testIncompleteArbitraryParameter))
             || (NULL == CU_add_test(pSuite, "Incomplete text parameter", testIncompleteTextParameter))

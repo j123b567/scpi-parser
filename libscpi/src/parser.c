@@ -117,6 +117,34 @@ static size_t writeNewLine(scpi_t * context) {
     }
 }
 
+#if USE_COMMAND_PARAMS
+
+/**
+ * Check number of parameters of the current command, push error if it is wrong
+ * @param context
+ * @return TRUE if the command can be executed
+ */
+static scpi_bool_t checkParams(scpi_t * context) {
+    uint16_t params = context->param_list.cmd->params;
+    int count = context->param_list.elements;
+    int max = params & 0xFF;
+
+    if (params == 0) {
+        return TRUE;
+    }
+    if (!(params & 0x8000)) {
+        SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
+    } else if (count < ((params >> 8) & 0x7F)) {
+        SCPI_ErrorPush(context, SCPI_ERROR_MISSING_PARAMETER);
+    } else if ((count > max) && (max != 0xFF)) {
+        SCPI_ErrorPush(context, SCPI_ERROR_PARAMETER_NOT_ALLOWED);
+    } else {
+        return TRUE;
+    }
+    return FALSE;
+}
+#endif /* USE_COMMAND_PARAMS */
+
 /**
  * Process command
  * @param context
@@ -131,6 +159,12 @@ static scpi_bool_t processCommand(scpi_t * context) {
     }
     context->input_count = 0;
     context->arbitrary_remaining = 0;
+
+#if USE_COMMAND_PARAMS
+    if (!checkParams(context)) {
+        return FALSE;
+    }
+#endif
 
     /* if callback exists - call command callback */
     if (cmd->callback != NULL) {
@@ -153,32 +187,6 @@ static scpi_bool_t processCommand(scpi_t * context) {
         result = FALSE;
     }
 
-    return result;
-}
-
-/**
- * Cycle all patterns and search matching pattern. Execute command callback.
- * @param context
- * @result MATCH_OK if context->paramlist is filled with correct values
- */
-static match_result_t findCommandHeader(scpi_t * context, const char * header, int len) {
-    int32_t i;
-    const scpi_command_t * cmd;
-    match_result_t result = MATCH_NONE;
-
-    for (i = 0; context->cmdlist[i].pattern != NULL; i++) {
-        cmd = &context->cmdlist[i];
-        switch (matchCommand(cmd->pattern, header, len, NULL, 0, 0)) {
-            case MATCH_OK:
-                context->param_list.cmd = cmd;
-                return MATCH_OK;
-            case MATCH_SUFFIX_OUT_OF_RANGE:
-                result = MATCH_SUFFIX_OUT_OF_RANGE;
-                break;
-            default:
-                break;
-        }
-    }
     return result;
 }
 
@@ -215,7 +223,8 @@ static void parseUnit(scpi_t * context, scpi_token_t * prev, char * data, const 
         composeCompoundCommand(prev, &header);
 
         if (valid) {
-            match = findCommandHeader(context, header.ptr, header.len);
+            list->cmd = NULL;
+            match = findCommand(context->cmdlist, &list->cmd, header.ptr, header.len, NULL, 0, 0);
             if (match == MATCH_OK) {
 
                 list->data = data;
@@ -1463,7 +1472,7 @@ scpi_bool_t SCPI_ParamToChoice(scpi_t * context, scpi_parameter_t * parameter, c
 
     if (parameter->type == SCPI_TOKEN_PROGRAM_MNEMONIC) {
         for (res = 0; options[res].name; ++res) {
-            if (matchPattern(options[res].name, strlen(options[res].name), parameter->ptr, parameter->len, NULL) == MATCH_OK) {
+            if (matchPattern(options[res].name, parameter->ptr, parameter->len, NULL) == MATCH_OK) {
                 *value = options[res].tag;
                 result = TRUE;
                 break;
@@ -1576,6 +1585,20 @@ scpi_bool_t SCPI_ParamChoice(scpi_t * context, const scpi_choice_def_t * options
     return result;
 }
 
+static match_result_t matchCurrent(scpi_t * context, const char * cmd, size_t len, int32_t * numbers, size_t numbers_len, int32_t default_value) {
+    const scpi_command_t * current = context->param_list.cmd;
+
+    if (!current) {
+        return MATCH_NONE;
+    }
+
+#if USE_COMMAND_SUBTABLES
+    return findCommand(context->cmdlist, &current, cmd, len, numbers, numbers_len, default_value);
+#else
+    return matchCommand(current->pattern, cmd, len, numbers, numbers_len, default_value);
+#endif
+}
+
 /**
  * Check current command
  *  - suitable for one handle to multiple commands
@@ -1584,14 +1607,7 @@ scpi_bool_t SCPI_ParamChoice(scpi_t * context, const scpi_choice_def_t * options
  * @return
  */
 scpi_bool_t SCPI_IsCmd(scpi_t * context, const char * cmd) {
-    const char * pattern;
-
-    if (!context->param_list.cmd) {
-        return FALSE;
-    }
-
-    pattern = context->param_list.cmd->pattern;
-    return matchCommand(pattern, cmd, strlen(cmd), NULL, 0, 0) == MATCH_OK;
+    return matchCurrent(context, cmd, strlen(cmd), NULL, 0, 0) == MATCH_OK;
 }
 
 #if USE_COMMAND_TAGS
@@ -1611,15 +1627,11 @@ int32_t SCPI_CmdTag(scpi_t * context) {
 #endif /* USE_COMMAND_TAGS */
 
 scpi_bool_t SCPI_Match(const char * pattern, const char * value, size_t len) {
-    return matchCommand(pattern, value, len, NULL, 0, 0) == MATCH_OK;
+    return matchCommand(pattern, value, SCPIDEFINE_strnlen(value, len), NULL, 0, 0) == MATCH_OK;
 }
 
 scpi_bool_t SCPI_CommandNumbers(scpi_t * context, int32_t * numbers, size_t len, int32_t default_value) {
-    if (!context->param_list.cmd) {
-        return FALSE;
-    }
-
-    return matchCommand(context->param_list.cmd->pattern, context->param_list.cmd_raw.data, context->param_list.cmd_raw.length, numbers, len, default_value) == MATCH_OK;
+    return matchCurrent(context, context->param_list.cmd_raw.data, context->param_list.cmd_raw.length, numbers, len, default_value) == MATCH_OK;
 }
 
 /**

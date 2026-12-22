@@ -131,6 +131,16 @@ extern "C" {
 #define USE_COMMAND_TAGS 1
 #endif
 
+/* Member .commands of scpi_command_t, table of commands with a common prefix */
+#ifndef USE_COMMAND_SUBTABLES
+#define USE_COMMAND_SUBTABLES 0
+#endif
+
+/* Member .params of scpi_command_t, number of parameters checked before the callback */
+#ifndef USE_COMMAND_PARAMS
+#define USE_COMMAND_PARAMS 0
+#endif
+
 #ifndef USE_DEPRECATED_FUNCTIONS
 #define USE_DEPRECATED_FUNCTIONS 1
 #endif

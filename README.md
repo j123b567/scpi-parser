@@ -52,6 +52,30 @@ SCPI parser library is based on these standards
 <tr><td>Numeric keyword suffix<br>Multiple identical capabilities<td><code>OUTput#:FREQuency</code></tr>
 </table>
 
+Large command tables can be divided to subtables, compile with `USE_COMMAND_SUBTABLES=1`. The whole group is skipped at once if its prefix does not match:
+```c
+static const scpi_command_t voltage_commands[] = {
+    {.pattern = "[:LEVel]", .callback = SetVoltage},
+    {.pattern = "[:LEVel]?", .callback = GetVoltage},
+    {.pattern = ":PROTection#?", .callback = GetProtection},
+    SCPI_CMD_LIST_END
+};
+
+const scpi_command_t scpi_commands[] = {
+    {.pattern = "*IDN?", .callback = SCPI_CoreIdnQ},
+    {.pattern = "OUTPut#:VOLTage", .commands = voltage_commands},
+    SCPI_CMD_LIST_END
+};
+```
+
+See also `MEASure` in `examples/common/scpi-def.c`. The library and the application must be compiled with the same options.
+
+The number of parameters can be checked before the callback is called, compile with `USE_COMMAND_PARAMS=1`:
+```c
+{.pattern = "SYSTem:VERSion?", .callback = SCPI_SystemVersionQ, .params = SCPI_PARAMS_NONE},
+{.pattern = "OUTPut:VOLTage", .callback = SetVoltage, .params = SCPI_PARAMS(1, 2)}, /* or SCPI_PARAMS_EXACT(n), SCPI_PARAMS_MIN(n) */
+```
+
 **Supported parameter types**
 <table>
 <tr><th>Type<th>Example</tr>
