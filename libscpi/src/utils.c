@@ -377,27 +377,31 @@ scpi_bool_t compareStrAndNum(const char * str1, size_t len1, const char * str2, 
     }
 
     if (SCPIDEFINE_strncasecmp(str1, str2, len1) == 0) {
+        int32_t tmpNum = 0;
+
         result = TRUE;
 
-        if (num) {
-            if (len1 == len2) {
-                /* *num = 1; */
-            } else {
-                int32_t tmpNum;
-                i = len1 + strBaseToInt32(str2 + len1, &tmpNum, 10);
-                if (i != len2) {
-                    result = FALSE;
-                } else {
-                    *num = tmpNum;
-                }
+        /* A command suffix is a plain unsigned number. Parse the digits
+         * within len2 instead of handing str2 to strtol(), which also
+         * accepts a sign or leading whitespace, reads past len2, and
+         * silently wraps a suffix too large for int32_t. */
+        for (i = len1; i < len2; i++) {
+            int digit;
+
+            if (!isdigit((unsigned char) str2[i])) {
+                result = FALSE;
+                break;
             }
-        } else {
-            for (i = len1; i < len2; i++) {
-                if (!isdigit((int) str2[i])) {
-                    result = FALSE;
-                    break;
-                }
+            digit = str2[i] - '0';
+            if (tmpNum > (INT32_MAX - digit) / 10) {
+                result = FALSE;
+                break;
             }
+            tmpNum = tmpNum * 10 + digit;
+        }
+
+        if (result && num && (len1 != len2)) {
+            *num = tmpNum;
         }
     }
 

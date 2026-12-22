@@ -503,6 +503,13 @@ static void test_compareStrAndNum() {
     TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd12A", 7, -1, FALSE);
     TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcdB12", 7, -1, FALSE);
     TEST_COMPARE_STR_AND_NUM("abdd", 4, "abcd132", 7, -1, FALSE);
+    /* a suffix is unsigned digits only, and must fit int32_t */
+    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd-1", 6, -1, FALSE);
+    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd+1", 6, -1, FALSE);
+    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd 1", 6, -1, FALSE);
+    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd2147483647", 14, 2147483647, TRUE);
+    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd2147483648", 14, -1, FALSE);
+    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd9999999999", 14, -1, FALSE);
 }
 
 static void test_matchPattern() {
