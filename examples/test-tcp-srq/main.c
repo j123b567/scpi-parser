@@ -238,6 +238,10 @@ static void processSrqIoListen(user_data_t * user_data) {
     if (fd < 0) {
         return;
     }
+    /* The control connection is not paired with the data connection:
+     * any client can open it and then receives SRQ caused by the data
+     * client. A real device should accept it only from the data
+     * client's address. */
     user_data->control_io = fd;
     printf("Control Connection established %s\r\n", inet_ntoa(cliaddr.sin_addr));
 }
