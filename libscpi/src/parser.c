@@ -548,11 +548,8 @@ size_t SCPI_ResultUInt64Base(scpi_t * context, uint64_t val, int8_t base) {
  */
 size_t SCPI_ResultFloat(scpi_t * context, float val) {
     char buffer[32];
-    size_t result = 0;
     size_t len = SCPI_FloatToStr(val, buffer, sizeof (buffer));
-    result += writeDelimiter(context);
-    result += writeData(context, buffer, len);
-    return result;
+    return SCPI_ResultCharacters(context, buffer, len);
 }
 
 /**
@@ -563,11 +560,8 @@ size_t SCPI_ResultFloat(scpi_t * context, float val) {
  */
 size_t SCPI_ResultDouble(scpi_t * context, double val) {
     char buffer[32];
-    size_t result = 0;
     size_t len = SCPI_DoubleToStr(val, buffer, sizeof (buffer));
-    result += writeDelimiter(context);
-    result += writeData(context, buffer, len);
-    return result;
+    return SCPI_ResultCharacters(context, buffer, len);
 }
 
 /**
@@ -1101,6 +1095,29 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
 }
 
 /**
+ * Read numeric parameter without suffix
+ * @param context
+ * @param value - checked not to be NULL before the parameter is read
+ * @param param
+ * @param mandatory
+ * @return
+ */
+static scpi_bool_t ParamNumeric(scpi_t * context, const void * value, scpi_parameter_t * param, scpi_bool_t mandatory) {
+    if (!value) {
+        SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
+        return FALSE;
+    }
+    if (!SCPI_Parameter(context, param, mandatory)) {
+        return FALSE;
+    }
+    if (!SCPI_ParamIsNumber(param, FALSE)) {
+        SCPI_ErrorPush(context, SCPI_ParamIsNumber(param, TRUE) ? SCPI_ERROR_SUFFIX_NOT_ALLOWED : SCPI_ERROR_DATA_TYPE_ERROR);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/**
  * Read floating point float (32 bit) parameter
  * @param context
  * @param value
@@ -1108,27 +1125,10 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
  * @return
  */
 scpi_bool_t SCPI_ParamFloat(scpi_t * context, float * value, scpi_bool_t mandatory) {
-    scpi_bool_t result;
     scpi_parameter_t param;
 
-    if (!value) {
-        SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
-        return FALSE;
-    }
-
-    result = SCPI_Parameter(context, &param, mandatory);
-    if (result) {
-        if (SCPI_ParamIsNumber(&param, FALSE)) {
-            result = SCPI_ParamToFloat(context, &param, value);
-        } else if (SCPI_ParamIsNumber(&param, TRUE)) {
-            SCPI_ErrorPush(context, SCPI_ERROR_SUFFIX_NOT_ALLOWED);
-            result = FALSE;
-        } else {
-            SCPI_ErrorPush(context, SCPI_ERROR_DATA_TYPE_ERROR);
-            result = FALSE;
-        }
-    }
-    return result;
+    return ParamNumeric(context, value, &param, mandatory)
+            && SCPI_ParamToFloat(context, &param, value);
 }
 
 /**
@@ -1139,27 +1139,10 @@ scpi_bool_t SCPI_ParamFloat(scpi_t * context, float * value, scpi_bool_t mandato
  * @return
  */
 scpi_bool_t SCPI_ParamDouble(scpi_t * context, double * value, scpi_bool_t mandatory) {
-    scpi_bool_t result;
     scpi_parameter_t param;
 
-    if (!value) {
-        SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
-        return FALSE;
-    }
-
-    result = SCPI_Parameter(context, &param, mandatory);
-    if (result) {
-        if (SCPI_ParamIsNumber(&param, FALSE)) {
-            result = SCPI_ParamToDouble(context, &param, value);
-        } else if (SCPI_ParamIsNumber(&param, TRUE)) {
-            SCPI_ErrorPush(context, SCPI_ERROR_SUFFIX_NOT_ALLOWED);
-            result = FALSE;
-        } else {
-            SCPI_ErrorPush(context, SCPI_ERROR_DATA_TYPE_ERROR);
-            result = FALSE;
-        }
-    }
-    return result;
+    return ParamNumeric(context, value, &param, mandatory)
+            && SCPI_ParamToDouble(context, &param, value);
 }
 
 /**
@@ -1171,27 +1154,10 @@ scpi_bool_t SCPI_ParamDouble(scpi_t * context, double * value, scpi_bool_t manda
  * @return
  */
 static scpi_bool_t ParamSignUInt32(scpi_t * context, uint32_t * value, scpi_bool_t mandatory, scpi_bool_t sign) {
-    scpi_bool_t result;
     scpi_parameter_t param;
 
-    if (!value) {
-        SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
-        return FALSE;
-    }
-
-    result = SCPI_Parameter(context, &param, mandatory);
-    if (result) {
-        if (SCPI_ParamIsNumber(&param, FALSE)) {
-            result = ParamSignToUInt32(context, &param, value, sign);
-        } else if (SCPI_ParamIsNumber(&param, TRUE)) {
-            SCPI_ErrorPush(context, SCPI_ERROR_SUFFIX_NOT_ALLOWED);
-            result = FALSE;
-        } else {
-            SCPI_ErrorPush(context, SCPI_ERROR_DATA_TYPE_ERROR);
-            result = FALSE;
-        }
-    }
-    return result;
+    return ParamNumeric(context, value, &param, mandatory)
+            && ParamSignToUInt32(context, &param, value, sign);
 }
 
 /**
@@ -1203,27 +1169,10 @@ static scpi_bool_t ParamSignUInt32(scpi_t * context, uint32_t * value, scpi_bool
  * @return
  */
 static scpi_bool_t ParamSignUInt64(scpi_t * context, uint64_t * value, scpi_bool_t mandatory, scpi_bool_t sign) {
-    scpi_bool_t result;
     scpi_parameter_t param;
 
-    if (!value) {
-        SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
-        return FALSE;
-    }
-
-    result = SCPI_Parameter(context, &param, mandatory);
-    if (result) {
-        if (SCPI_ParamIsNumber(&param, FALSE)) {
-            result = ParamSignToUInt64(context, &param, value, sign);
-        } else if (SCPI_ParamIsNumber(&param, TRUE)) {
-            SCPI_ErrorPush(context, SCPI_ERROR_SUFFIX_NOT_ALLOWED);
-            result = FALSE;
-        } else {
-            SCPI_ErrorPush(context, SCPI_ERROR_DATA_TYPE_ERROR);
-            result = FALSE;
-        }
-    }
-    return result;
+    return ParamNumeric(context, value, &param, mandatory)
+            && ParamSignToUInt64(context, &param, value, sign);
 }
 
 /**
