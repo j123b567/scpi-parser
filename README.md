@@ -107,6 +107,16 @@ The number of parameters can be checked before the callback is called, compile w
 <tr><td>Character data<td><code>MINimum</code>, <code>DEFault</code>, <code>INFinity</code></tr>
 </table>
 
+`SCPI_ParamNumber` returns the value in the basic unit, e.g. `1.5 KOHM` as 1500 and `SCPI_UNIT_OHM`. Units are defined by the table passed to `SCPI_Init`, e.g. `scpi_units_def`, or your own. Multipliers can be allowed for each unit, a unit without them is accepted only as written:
+```c
+const scpi_unit_def_t my_units[] = {
+    {"V", SCPI_UNIT_VOLT, 1, SCPI_UNIT_MULTIPLIERS_ALL},   /* also MV, UV, KV, ... */
+    {"HZ", SCPI_UNIT_HERTZ, 1, SCPI_UNIT_MULTIPLIERS_MEGA}, /* MHZ is mega */
+    {"MIN", SCPI_UNIT_SECOND, 60, SCPI_UNIT_MULTIPLIERS_NONE},
+    SCPI_UNITS_LIST_END
+};
+```
+
 The accepted syntax is described in [doc/scpi.abnf](doc/scpi.abnf).
 
 **Input processing**

@@ -45,227 +45,196 @@
 #include "scpi/error.h"
 
 
+struct _unit_multiplier_t {
+    const char * name;
+    double mult;
+};
+typedef struct _unit_multiplier_t unit_multiplier_t;
+
 /*
  * multipliers IEEE 488.2-1992 tab 7-2
- * 1E18         EX
- * 1E15         PE
- * 1E12         T
- * 1E9          G
- * 1E6          MA (use M for OHM and HZ)
- * 1E3          K
- * 1E-3         M (disaalowed for OHM and HZ)
- * 1E-6         U
- * 1E-9         N
- * 1E-12        P
- * 1E-15        F
- * 1E-18        A
  */
+static const unit_multiplier_t unit_multipliers[] = {
+    {"EX", 1e18},
+    {"PE", 1e15},
+    {"T", 1e12},
+    {"G", 1e9},
+    {"MA", 1e6},
+    {"K", 1e3},
+    {"M", 1e-3},
+    {"U", 1e-6},
+    {"N", 1e-9},
+    {"P", 1e-12},
+    {"F", 1e-15},
+    {"A", 1e-18},
+    {NULL, 0},
+};
 
 /*
  * units definition IEEE 488.2-1992 tab 7-1
+ * The first match with a multiplier is used: V is before EV, so PEV is PE and V
  */
 const scpi_unit_def_t scpi_units_def[] = {
-#if USE_UNITS_PARTICLES
-    /* Absorbet dose */
-    {/* name */ "GY", /* unit */ SCPI_UNIT_GRAY, /* mult */ 1},
-
-    /* Activity of radionuclide */
-    {/* name */ "BQ", /* unit */ SCPI_UNIT_BECQUEREL, /* mult */ 1},
-
-    /* Amount of substance */
-    {/* name */ "MOL", /* unit */ SCPI_UNIT_MOLE, /* mult */ 1},
-
-    /* Dose equivalent */
-    {/* name */ "NSV", /* unit */ SCPI_UNIT_SIEVERT, /* mult */ 1e-9},
-    {/* name */ "USV", /* unit */ SCPI_UNIT_SIEVERT, /* mult */ 1e-6},
-    {/* name */ "MSV", /* unit */ SCPI_UNIT_SIEVERT, /* mult */ 1e-3},
-    {/* name */ "SV", /* unit */ SCPI_UNIT_SIEVERT, /* mult */ 1},
-    {/* name */ "KSV", /* unit */ SCPI_UNIT_SIEVERT, /* mult */ 1e3},
-    {/* name */ "MASV", /* unit */ SCPI_UNIT_SIEVERT, /* mult */ 1e6},
-
-    /* Energy */
-    {/* name */ "EV", /* unit */ SCPI_UNIT_ELECTRONVOLT, /* mult */ 1},
-    {/* name */ "KEV", /* unit */ SCPI_UNIT_ELECTRONVOLT, /* mult */ 1e3},
-    {/* name */ "MAEV", /* unit */ SCPI_UNIT_ELECTRONVOLT, /* mult */ 1e6},
-    {/* name */ "GEV", /* unit */ SCPI_UNIT_ELECTRONVOLT, /* mult */ 1e9},
-    {/* name */ "TEV", /* unit */ SCPI_UNIT_ELECTRONVOLT, /* mult */ 1e12},
-
-    /* Mass */
-    {/* name */ "U", /* unit */ SCPI_UNIT_ATOMIC_MASS, /* mult */ 1},
-#endif /* USE_UNITS_PARTICLES */
-
 #if USE_UNITS_ANGLE
     /* Angle */
-    {/* name */ "DEG", /* unit */ SCPI_UNIT_DEGREE, /* mult */ 1},
-    {/* name */ "GON", /* unit */ SCPI_UNIT_GRADE, /* mult */ 1},
-    {/* name */ "MNT", /* unit */ SCPI_UNIT_DEGREE, /* mult */ 1. / 60.},
-    {/* name */ "RAD", /* unit */ SCPI_UNIT_RADIAN, /* mult */ 1},
-    {/* name */ "SEC", /* unit */ SCPI_UNIT_DEGREE, /* mult */ 1. / 3600.},
-    {/* name */ "REV", /* unit */ SCPI_UNIT_REVOLUTION, /* mult */ 1},
-    {/* name */ "SR", /* unit */ SCPI_UNIT_STERADIAN, /* mult */ 1},
+    {/* name */ "DEG", /* unit */ SCPI_UNIT_DEGREE, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "GON", /* unit */ SCPI_UNIT_GRADE, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "MNT", /* unit */ SCPI_UNIT_DEGREE, /* mult */ 1. / 60., /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "RAD", /* unit */ SCPI_UNIT_RADIAN, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
+    {/* name */ "SEC", /* unit */ SCPI_UNIT_DEGREE, /* mult */ 1. / 3600., /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "REV", /* unit */ SCPI_UNIT_REVOLUTION, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "SR", /* unit */ SCPI_UNIT_STERADIAN, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 #endif /* USE_UNITS_ANGLE */
 
 #if USE_UNITS_ELECTRIC
     /* Electric - capacitance */
-    {/* name */ "PF", /* unit */ SCPI_UNIT_FARAD, /* mult */ 1e-12},
-    {/* name */ "NF", /* unit */ SCPI_UNIT_FARAD, /* mult */ 1e-9},
-    {/* name */ "UF", /* unit */ SCPI_UNIT_FARAD, /* mult */ 1e-6},
-    {/* name */ "MF", /* unit */ SCPI_UNIT_FARAD, /* mult */ 1e-3},
-    {/* name */ "F", /* unit */ SCPI_UNIT_FARAD, /* mult */ 1},
+    {/* name */ "F", /* unit */ SCPI_UNIT_FARAD, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 
     /* Electric - current */
-    {/* name */ "UA", /* unit */ SCPI_UNIT_AMPER, /* mult */ 1e-6},
-    {/* name */ "MA", /* unit */ SCPI_UNIT_AMPER, /* mult */ 1e-3},
-    {/* name */ "A", /* unit */ SCPI_UNIT_AMPER, /* mult */ 1},
-    {/* name */ "KA", /* unit */ SCPI_UNIT_AMPER, /* mult */ 1e3},
+    {/* name */ "A", /* unit */ SCPI_UNIT_AMPER, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 
     /* Electric - potential */
-    {/* name */ "UV", /* unit */ SCPI_UNIT_VOLT, /* mult */ 1e-6},
-    {/* name */ "MV", /* unit */ SCPI_UNIT_VOLT, /* mult */ 1e-3},
-    {/* name */ "V", /* unit */ SCPI_UNIT_VOLT, /* mult */ 1},
-    {/* name */ "KV", /* unit */ SCPI_UNIT_VOLT, /* mult */ 1e3},
+    {/* name */ "V", /* unit */ SCPI_UNIT_VOLT, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 
     /* Electric - resistance */
-    {/* name */ "OHM", /* unit */ SCPI_UNIT_OHM, /* mult */ 1},
-    {/* name */ "KOHM", /* unit */ SCPI_UNIT_OHM, /* mult */ 1e3},
-    {/* name */ "MOHM", /* unit */ SCPI_UNIT_OHM, /* mult */ 1e6},
+    {/* name */ "OHM", /* unit */ SCPI_UNIT_OHM, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_MEGA},
 
     /* Inductance */
-    {/* name */ "UH", /* unit */ SCPI_UNIT_HENRY, /* mult */ 1e-6},
-    {/* name */ "MH", /* unit */ SCPI_UNIT_HENRY, /* mult */ 1e-3},
-    {/* name */ "H", /* unit */ SCPI_UNIT_HENRY, /* mult */ 1},
+    {/* name */ "H", /* unit */ SCPI_UNIT_HENRY, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 #endif /* USE_UNITS_ELECTRIC */
+
+#if USE_UNITS_PARTICLES
+    /* Absorbet dose */
+    {/* name */ "GY", /* unit */ SCPI_UNIT_GRAY, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
+
+    /* Activity of radionuclide */
+    {/* name */ "BQ", /* unit */ SCPI_UNIT_BECQUEREL, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
+
+    /* Amount of substance */
+    {/* name */ "MOL", /* unit */ SCPI_UNIT_MOLE, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
+
+    /* Dose equivalent */
+    {/* name */ "SV", /* unit */ SCPI_UNIT_SIEVERT, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
+
+    /* Energy */
+    {/* name */ "EV", /* unit */ SCPI_UNIT_ELECTRONVOLT, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
+
+    /* Mass */
+    {/* name */ "U", /* unit */ SCPI_UNIT_ATOMIC_MASS, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+#endif /* USE_UNITS_PARTICLES */
 
 #if USE_UNITS_ELECTRIC_CHARGE_CONDUCTANCE
     /* Electric - charge */
-    {/* name */ "C", /* unit */ SCPI_UNIT_COULOMB, /* mult */ 1},
+    {/* name */ "C", /* unit */ SCPI_UNIT_COULOMB, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 
     /* Electric - conductance */
-    {/* name */ "USIE", /* unit */ SCPI_UNIT_SIEMENS, /* mult */ 1e-6},
-    {/* name */ "MSIE", /* unit */ SCPI_UNIT_SIEMENS, /* mult */ 1e-3},
-    {/* name */ "SIE", /* unit */ SCPI_UNIT_SIEMENS, /* mult */ 1},
+    {/* name */ "SIE", /* unit */ SCPI_UNIT_SIEMENS, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 #endif /* USE_UNITS_ELECTRIC_CHARGE_CONDUCTANCE */
 
 #if USE_UNITS_ENERGY_FORCE_MASS
     /* Energy */
-    {/* name */ "J", /* unit */ SCPI_UNIT_JOULE, /* mult */ 1},
-    {/* name */ "KJ", /* unit */ SCPI_UNIT_JOULE, /* mult */ 1e3},
-    {/* name */ "MAJ", /* unit */ SCPI_UNIT_JOULE, /* mult */ 1e6},
+    {/* name */ "J", /* unit */ SCPI_UNIT_JOULE, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 
     /* Force */
-    {/* name */ "N", /* unit */ SCPI_UNIT_NEWTON, /* mult */ 1},
-    {/* name */ "KN", /* unit */ SCPI_UNIT_NEWTON, /* mult */ 1e3},
+    {/* name */ "N", /* unit */ SCPI_UNIT_NEWTON, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 
     /* Pressure */
-    {/* name */ "ATM", /* unit */ SCPI_UNIT_ATMOSPHERE, /* mult */ 1},
-    {/* name */ "INHG", /* unit */ SCPI_UNIT_INCH_OF_MERCURY, /* mult */ 1},
-    {/* name */ "MMHG", /* unit */ SCPI_UNIT_MM_OF_MERCURY, /* mult */ 1},
+    {/* name */ "ATM", /* unit */ SCPI_UNIT_ATMOSPHERE, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "INHG", /* unit */ SCPI_UNIT_INCH_OF_MERCURY, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "MMHG", /* unit */ SCPI_UNIT_MM_OF_MERCURY, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
 
-    {/* name */ "TORR", /* unit */ SCPI_UNIT_TORT, /* mult */ 1},
-    {/* name */ "BAR", /* unit */ SCPI_UNIT_BAR, /* mult */ 1},
+    {/* name */ "TORR", /* unit */ SCPI_UNIT_TORT, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "BAR", /* unit */ SCPI_UNIT_BAR, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 
-    {/* name */ "PAL", /* unit */ SCPI_UNIT_PASCAL, /* mult */ 1},
-    {/* name */ "KPAL", /* unit */ SCPI_UNIT_PASCAL, /* mult */ 1e3},
-    {/* name */ "MAPAL", /* unit */ SCPI_UNIT_PASCAL, /* mult */ 1e6},
+    {/* name */ "PAL", /* unit */ SCPI_UNIT_PASCAL, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 
     /* Viscosity kinematic */
-    {/* name */ "ST", /* unit */ SCPI_UNIT_STROKES, /* mult */ 1},
+    {/* name */ "ST", /* unit */ SCPI_UNIT_STROKES, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
 
     /* Viscosity dynamic */
-    {/* name */ "P", /* unit */ SCPI_UNIT_POISE, /* mult */ 1},
+    {/* name */ "P", /* unit */ SCPI_UNIT_POISE, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 
     /* Viscosity dynamic */
-    {/* name */ "L", /* unit */ SCPI_UNIT_LITER, /* mult */ 1},
+    {/* name */ "L", /* unit */ SCPI_UNIT_LITER, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 
     /* Mass */
-    {/* name */ "MG", /* unit */ SCPI_UNIT_KILOGRAM, /* mult */ 1e-6},
-    {/* name */ "G", /* unit */ SCPI_UNIT_KILOGRAM, /* mult */ 1e-3},
-    {/* name */ "KG", /* unit */ SCPI_UNIT_KILOGRAM, /* mult */ 1},
-    {/* name */ "TNE", /* unit */ SCPI_UNIT_KILOGRAM, /* mult */ 1000},
+    {/* name */ "G", /* unit */ SCPI_UNIT_KILOGRAM, /* mult */ 1e-3, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
+    {/* name */ "KG", /* unit */ SCPI_UNIT_KILOGRAM, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "TNE", /* unit */ SCPI_UNIT_KILOGRAM, /* mult */ 1000, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
 #endif /* USE_UNITS_ENERGY_FORCE_MASS */
 
 #if USE_UNITS_FREQUENCY
     /* Frequency */
-    {/* name */ "HZ", /* unit */ SCPI_UNIT_HERTZ, /* mult */ 1},
-    {/* name */ "KHZ", /* unit */ SCPI_UNIT_HERTZ, /* mult */ 1e3},
-    {/* name */ "MHZ", /* unit */ SCPI_UNIT_HERTZ, /* mult */ 1e6},
-    {/* name */ "GHZ", /* unit */ SCPI_UNIT_HERTZ, /* mult */ 1e9},
+    {/* name */ "HZ", /* unit */ SCPI_UNIT_HERTZ, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_MEGA},
 #endif /* USE_UNITS_FREQUENCY */
 
 #if USE_UNITS_DISTANCE
     /* Length */
-    {/* name */ "ASU", /* unit */ SCPI_UNIT_ASTRONOMIC_UNIT, /* mult */ 1},
-    {/* name */ "PRS", /* unit */ SCPI_UNIT_PARSEC, /* mult */ 1},
+    {/* name */ "ASU", /* unit */ SCPI_UNIT_ASTRONOMIC_UNIT, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "PRS", /* unit */ SCPI_UNIT_PARSEC, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
 #if USE_UNITS_IMPERIAL
-    {/* name */ "IN", /* unit */ SCPI_UNIT_INCH, /* mult */ 1},
-    {/* name */ "FT", /* unit */ SCPI_UNIT_FOOT, /* mult */ 1},
-    {/* name */ "MI", /* unit */ SCPI_UNIT_MILE, /* mult */ 1},
-    {/* name */ "NAMI", /* unit */ SCPI_UNIT_NAUTICAL_MILE, /* mult */ 1},
+    {/* name */ "IN", /* unit */ SCPI_UNIT_INCH, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "FT", /* unit */ SCPI_UNIT_FOOT, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "MI", /* unit */ SCPI_UNIT_MILE, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "NAMI", /* unit */ SCPI_UNIT_NAUTICAL_MILE, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
 #endif /* USE_UNITS_IMPERIAL */
 
-    {/* name */ "NM", /* unit */ SCPI_UNIT_METER, /* mult */ 1e-9},
-    {/* name */ "UM", /* unit */ SCPI_UNIT_METER, /* mult */ 1e-6},
-    {/* name */ "MM", /* unit */ SCPI_UNIT_METER, /* mult */ 1e-3},
-    {/* name */ "M", /* unit */ SCPI_UNIT_METER, /* mult */ 1},
-    {/* name */ "KM", /* unit */ SCPI_UNIT_METER, /* mult */ 1e3},
+    {/* name */ "M", /* unit */ SCPI_UNIT_METER, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 #endif /* USE_UNITS_DISTANCE */
 
 #if USE_UNITS_LIGHT
     /* Illuminance */
-    {/* name */ "LX", /* unit */ SCPI_UNIT_LUX, /* mult */ 1},
+    {/* name */ "LX", /* unit */ SCPI_UNIT_LUX, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 
     /* Luminous flux */
-    {/* name */ "LM", /* unit */ SCPI_UNIT_LUMEN, /* mult */ 1},
+    {/* name */ "LM", /* unit */ SCPI_UNIT_LUMEN, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 
     /* Luminous intensity */
-    {/* name */ "CD", /* unit */ SCPI_UNIT_CANDELA, /* mult */ 1},
+    {/* name */ "CD", /* unit */ SCPI_UNIT_CANDELA, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 #endif /* USE_UNITS_LIGHT */
 
 #if USE_UNITS_MAGNETIC
     /* Magnetic flux */
-    {/* name */ "WB", /* unit */ SCPI_UNIT_WEBER, /* mult */ 1},
+    {/* name */ "WB", /* unit */ SCPI_UNIT_WEBER, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 
     /* Magnetic induction */
-    {/* name */ "NT", /* unit */ SCPI_UNIT_TESLA, /* mult */ 1e-9},
-    {/* name */ "UT", /* unit */ SCPI_UNIT_TESLA, /* mult */ 1e-6},
-    {/* name */ "MT", /* unit */ SCPI_UNIT_TESLA, /* mult */ 1e-3},
-    {/* name */ "T", /* unit */ SCPI_UNIT_TESLA, /* mult */ 1},
+    {/* name */ "T", /* unit */ SCPI_UNIT_TESLA, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
+#if !(USE_UNITS_DISTANCE && USE_UNITS_IMPERIAL)
+    /* not femtotesla, FT is foot */
+    {/* name */ "FT", /* unit */ SCPI_UNIT_FOOT, /* mult */ 0, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+#endif
 #endif /* USE_UNITS_MAGNETIC */
 
 #if USE_UNITS_POWER
     /* Power */
-    {/* name */ "W", /* unit */ SCPI_UNIT_WATT, /* mult */ 1},
-    {/* name */ "DBM", /* unit */ SCPI_UNIT_DBM, /* mult */ 1},
-    {/* name */ "DBMW", /* unit */ SCPI_UNIT_DBM, /* mult */ 1},
+    {/* name */ "W", /* unit */ SCPI_UNIT_WATT, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
+    {/* name */ "DBM", /* unit */ SCPI_UNIT_DBM, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "DBMW", /* unit */ SCPI_UNIT_DBM, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
 #endif /* USE_UNITS_POWER  */
 
 #if USE_UNITS_RATIO
     /* Ratio */
-    {/* name */ "DB", /* unit */ SCPI_UNIT_DECIBEL, /* mult */ 1},
-    {/* name */ "PCT", /* unit */ SCPI_UNIT_UNITLESS, /* mult */ 1e-2},
-    {/* name */ "PPM", /* unit */ SCPI_UNIT_UNITLESS, /* mult */ 1e-6},
+    {/* name */ "DB", /* unit */ SCPI_UNIT_DECIBEL, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "PCT", /* unit */ SCPI_UNIT_UNITLESS, /* mult */ 1e-2, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "PPM", /* unit */ SCPI_UNIT_UNITLESS, /* mult */ 1e-6, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
 #endif /* USE_UNITS_RATIO */
 
 #if USE_UNITS_TEMPERATURE
     /* Temperature */
-    {/* name */ "CEL", /* unit */ SCPI_UNIT_CELSIUS, /* mult */ 1},
+    {/* name */ "CEL", /* unit */ SCPI_UNIT_CELSIUS, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
 #if USE_UNITS_IMPERIAL
-    {/* name */ "FAR", /* unit */ SCPI_UNIT_FAHRENHEIT, /* mult */ 1},
+    {/* name */ "FAR", /* unit */ SCPI_UNIT_FAHRENHEIT, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
 #endif /* USE_UNITS_IMPERIAL */
-    {/* name */ "K", /* unit */ SCPI_UNIT_KELVIN, /* mult */ 1},
+    {/* name */ "K", /* unit */ SCPI_UNIT_KELVIN, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
 #endif /* USE_UNITS_TEMPERATURE */
 
 #if USE_UNITS_TIME
     /* Time */
-    {/* name */ "PS", /* unit */ SCPI_UNIT_SECOND, /* mult */ 1e-12},
-    {/* name */ "NS", /* unit */ SCPI_UNIT_SECOND, /* mult */ 1e-9},
-    {/* name */ "US", /* unit */ SCPI_UNIT_SECOND, /* mult */ 1e-6},
-    {/* name */ "MS", /* unit */ SCPI_UNIT_SECOND, /* mult */ 1e-3},
-    {/* name */ "S", /* unit */ SCPI_UNIT_SECOND, /* mult */ 1},
-    {/* name */ "MIN", /* unit */ SCPI_UNIT_SECOND, /* mult */ 60},
-    {/* name */ "HR", /* unit */ SCPI_UNIT_SECOND, /* mult */ 3600},
-    {/* name */ "D", /* unit */ SCPI_UNIT_DAY, /* mult */ 1},
-    {/* name */ "ANN", /* unit */ SCPI_UNIT_YEAR, /* mult */ 1},
+    {/* name */ "S", /* unit */ SCPI_UNIT_SECOND, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_ALL},
+    {/* name */ "MIN", /* unit */ SCPI_UNIT_SECOND, /* mult */ 60, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "HR", /* unit */ SCPI_UNIT_SECOND, /* mult */ 3600, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "D", /* unit */ SCPI_UNIT_DAY, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
+    {/* name */ "ANN", /* unit */ SCPI_UNIT_YEAR, /* mult */ 1, /* multipliers */ SCPI_UNIT_MULTIPLIERS_NONE},
 #endif /* USE_UNITS_TIME */
 
     SCPI_UNITS_LIST_END,
@@ -311,6 +280,44 @@ static const scpi_unit_def_t * translateUnit(const scpi_unit_def_t * units, cons
 }
 
 /**
+ * Find unit with a multiplier
+ * @param units units patterns
+ * @param unit text representation of unknown unit
+ * @param len length of text representation
+ * @param mult multiplier of the unit, including .mult of its definition
+ * @return pointer of related unit definition or NULL
+ */
+static const scpi_unit_def_t * translateMultipliedUnit(const scpi_unit_def_t * units, const char * unit, size_t len, double * mult) {
+    const unit_multiplier_t * m;
+    size_t mult_len;
+    size_t name_len;
+
+    if (units == NULL) {
+        return NULL;
+    }
+
+    for (; units->name != NULL; units++) {
+        name_len = strlen(units->name);
+        if ((units->multipliers == SCPI_UNIT_MULTIPLIERS_NONE) || (len <= name_len)) {
+            continue;
+        }
+        mult_len = len - name_len;
+        if (!compareStr(unit + mult_len, name_len, units->name, name_len)) {
+            continue;
+        }
+        for (m = unit_multipliers; m->name != NULL; m++) {
+            if (compareStr(unit, mult_len, m->name, strlen(m->name))) {
+                /* IEEE 488.2 tab 7-1: MOHM and MHZ are mega */
+                *mult = units->mult * (((units->multipliers == SCPI_UNIT_MULTIPLIERS_MEGA) && (m->mult == 1e-3)) ? 1e6 : m->mult);
+                return units;
+            }
+        }
+    }
+
+    return NULL;
+}
+
+/**
  * Convert unit definition to string
  * @param units units definitions (patterns)
  * @param unit type of unit
@@ -343,6 +350,7 @@ static const char * translateUnitInverse(const scpi_unit_def_t * units, const sc
 static scpi_bool_t transformNumber(scpi_t * context, const char * unit, size_t len, scpi_number_t * value) {
     size_t s;
     const scpi_unit_def_t * unitDef;
+    double mult;
     s = skipWhitespace(unit, len);
 
     if (s == len) {
@@ -358,12 +366,18 @@ static scpi_bool_t transformNumber(scpi_t * context, const char * unit, size_t l
 
     unitDef = translateUnit(context->units, unit + s, len - s);
 
-    if (unitDef == NULL) {
+    if (unitDef != NULL) {
+        mult = unitDef->mult;
+    } else {
+        unitDef = translateMultipliedUnit(context->units, unit + s, len - s, &mult);
+    }
+
+    if ((unitDef == NULL) || (unitDef->mult == 0)) {
         SCPI_ErrorPush(context, SCPI_ERROR_INVALID_SUFFIX);
         return FALSE;
     }
 
-    value->content.value *= unitDef->mult;
+    value->content.value *= mult;
     value->unit = unitDef->unit;
 
     return TRUE;

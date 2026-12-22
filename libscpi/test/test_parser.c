@@ -1767,6 +1767,96 @@ static void testChannelList(void) {
     CU_ASSERT_EQUAL(errCode.error_code, expected_error_code);                           \
 }
 
+/* number with a unit, compared with relative tolerance */
+static void testUnit(const char * data, double expected_value, scpi_unit_t expected_unit) {
+    scpi_number_t value;
+
+    SCPI_CoreCls(&scpi_context);
+    scpi_context.input_count = 0;
+    paramData(data, strlen(data));
+    if (!SCPI_ParamNumber(&scpi_context, scpi_special_numbers_def, &value, TRUE)
+            || value.special || (value.unit != expected_unit)
+            || (fabs(value.content.value - expected_value) > fabs(expected_value) * 1e-14)) {
+        fprintf(stderr, "wrong unit: %s\n", data);
+        CU_FAIL("wrong unit");
+    } else {
+        CU_PASS("unit");
+    }
+}
+
+static void testInvalidUnit(const char * data) {
+    scpi_number_t value;
+    scpi_error_t error;
+
+    SCPI_CoreCls(&scpi_context);
+    scpi_context.input_count = 0;
+    paramData(data, strlen(data));
+    CU_ASSERT_FALSE(SCPI_ParamNumber(&scpi_context, scpi_special_numbers_def, &value, TRUE));
+    SCPI_ErrorPop(&scpi_context, &error);
+    CU_ASSERT_EQUAL(error.error_code, SCPI_ERROR_INVALID_SUFFIX);
+}
+
+static void testUnitMultipliers(void) {
+    static const scpi_unit_def_t old_units[] = {
+        {"V", SCPI_UNIT_VOLT, 1},
+        {NULL, SCPI_UNIT_NONE, 0}
+    };
+    static const scpi_unit_def_t units[] = {
+        {"KV", SCPI_UNIT_AMPER, 2, SCPI_UNIT_MULTIPLIERS_NONE},
+        {"M/S2", SCPI_UNIT_METER, 1, SCPI_UNIT_MULTIPLIERS_ALL},
+        {"V", SCPI_UNIT_VOLT, 10, SCPI_UNIT_MULTIPLIERS_ALL},
+        SCPI_UNITS_LIST_END
+    };
+
+    testUnit("3 EXV", 3e18, SCPI_UNIT_VOLT);
+    testUnit("3 PEV", 3e15, SCPI_UNIT_VOLT);
+    testUnit("3 TV", 3e12, SCPI_UNIT_VOLT);
+    testUnit("3 GV", 3e9, SCPI_UNIT_VOLT);
+    testUnit("3 MAV", 3e6, SCPI_UNIT_VOLT);
+    testUnit("3 kV", 3e3, SCPI_UNIT_VOLT);
+    testUnit("3 V", 3, SCPI_UNIT_VOLT);
+    testUnit("3 mV", 3e-3, SCPI_UNIT_VOLT);
+    testUnit("3 UV", 3e-6, SCPI_UNIT_VOLT);
+    testUnit("3 NV", 3e-9, SCPI_UNIT_VOLT);
+    testUnit("3 PV", 3e-12, SCPI_UNIT_VOLT);
+    testUnit("3 FV", 3e-15, SCPI_UNIT_VOLT);
+    testUnit("3 AV", 3e-18, SCPI_UNIT_VOLT);
+    testUnit("3mW", 3e-3, SCPI_UNIT_WATT);
+    testUnit("3 MAW", 3e6, SCPI_UNIT_WATT);
+
+    /* IEEE 488.2 tab 7-1 */
+    testUnit("3 MHZ", 3e6, SCPI_UNIT_HERTZ);
+    testUnit("3 MAHZ", 3e6, SCPI_UNIT_HERTZ);
+    testUnit("3 GHZ", 3e9, SCPI_UNIT_HERTZ);
+    testUnit("3 MOHM", 3e6, SCPI_UNIT_OHM);
+    testUnit("3 UOHM", 3e-6, SCPI_UNIT_OHM);
+
+    testUnit("3 NT", 3e-9, SCPI_UNIT_TESLA);
+#if USE_UNITS_IMPERIAL
+    testUnit("3 FT", 3, SCPI_UNIT_FOOT);
+#else
+    testInvalidUnit("3 FT");
+#endif
+    testInvalidUnit("3 KKV");
+    testInvalidUnit("3 KMHZ");
+    testInvalidUnit("3 K/V");
+    testInvalidUnit("3 VK");
+    testInvalidUnit("3 EX");
+
+    /* own table: exact name first */
+    scpi_context.units = units;
+    testUnit("3 KV", 6, SCPI_UNIT_AMPER);
+    testUnit("3 MV", 3e-2, SCPI_UNIT_VOLT);
+    testUnit("3 KM/S2", 3e3, SCPI_UNIT_METER);
+    /* no multipliers if the member is omitted */
+    scpi_context.units = old_units;
+    testUnit("3 V", 3, SCPI_UNIT_VOLT);
+    testInvalidUnit("3 MV");
+    scpi_context.units = NULL;
+    testInvalidUnit("3 V");
+    scpi_context.units = scpi_units_def;
+}
+
 static void testParamIsValid(void) {
     scpi_parameter_t param;
     scpi_error_t errCode;
@@ -2727,6 +2817,7 @@ int main() {
             || (NULL == CU_add_test(pSuite, "Numeric list", testNumericList))
             || (NULL == CU_add_test(pSuite, "Channel list", testChannelList))
             || (NULL == CU_add_test(pSuite, "SCPI_ParamNumber", testParamNumber))
+            || (NULL == CU_add_test(pSuite, "Unit multipliers", testUnitMultipliers))
             || (NULL == CU_add_test(pSuite, "SCPI_ParamIsValid", testParamIsValid))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultInt8", testResultInt8))
             || (NULL == CU_add_test(pSuite, "SCPI_ResultUInt8", testResultUInt8))

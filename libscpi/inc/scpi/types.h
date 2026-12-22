@@ -391,12 +391,22 @@ extern "C" {
     };
     typedef enum _scpi_unit_t scpi_unit_t;
 
+    /* multipliers (IEEE 488.2 7.7.3.4.3) allowed before the name of a unit */
+    enum _scpi_unit_multipliers_t {
+        SCPI_UNIT_MULTIPLIERS_NONE = 0,
+        SCPI_UNIT_MULTIPLIERS_ALL,
+        SCPI_UNIT_MULTIPLIERS_MEGA /* all, but M is mega, for OHM and HZ */
+    };
+    typedef enum _scpi_unit_multipliers_t scpi_unit_multipliers_t;
+
     struct _scpi_unit_def_t {
         const char * name;
         scpi_unit_t unit;
+        /* 0 to reject the name, e.g. if it is also another unit with a multiplier */
         double mult;
+        scpi_unit_multipliers_t multipliers;
     };
-#define SCPI_UNITS_LIST_END       {NULL, SCPI_UNIT_NONE, 0}
+#define SCPI_UNITS_LIST_END       {NULL, SCPI_UNIT_NONE, 0, SCPI_UNIT_MULTIPLIERS_NONE}
     typedef struct _scpi_unit_def_t scpi_unit_def_t;
 
     enum _scpi_special_number_t {
