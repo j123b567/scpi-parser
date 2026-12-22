@@ -1635,6 +1635,8 @@ static void testNumericList(void) {
     TEST_NumericListDouble("(1:2,5:6)", -1, FALSE, 0, 0, SCPI_EXPR_ERROR, SCPI_ERROR_SYSTEM_ERROR);
     TEST_NumericListDouble("(1:1e38)", 0, FALSE, 0, 0, SCPI_EXPR_ERROR, SCPI_ERROR_DATA_OUT_OF_RANGE);
     TEST_NumericListDouble("(1:2,5:6)", 1, TRUE, 5, 6, SCPI_EXPR_OK, 0);
+    TEST_NumericListDouble("( -1.5e1 : 2 E 1 )", 0, TRUE, -15, 20, SCPI_EXPR_OK, 0);
+    TEST_NumericListDouble("(1V:2)", 0, FALSE, 0, 0, SCPI_EXPR_ERROR, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
     TEST_NumericListDouble("(1:2,5:6)", 2, FALSE, 0, 0, SCPI_EXPR_NO_MORE, 0);
 
     TEST_NumericListDouble("(12,5:6)", 0, FALSE, 12, 0, SCPI_EXPR_OK, 0);
@@ -1692,6 +1694,8 @@ static void testChannelList(void) {
     TEST_ChannelList("(@1)", 1, 1, FALSE, 0, (0), (0), SCPI_EXPR_NO_MORE, 0);
     TEST_ChannelList("(@1)", -1, 1, FALSE, 0, (0), (0), SCPI_EXPR_ERROR, SCPI_ERROR_SYSTEM_ERROR);
 
+    TEST_ChannelList("(@1e13 V)", 0, 1, FALSE, 0, (0), (0), SCPI_EXPR_ERROR, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
+    TEST_ChannelList("(@ 1 ! 2 : 3 ! 4 )", 0, 2, TRUE, 2, (1, 2), (3, 4), SCPI_EXPR_OK, 0);
     TEST_ChannelList("(@1,2)", 0, 1, FALSE, 1, (1), (0), SCPI_EXPR_OK, 0);
     TEST_ChannelList("(@1,2)", 1, 1, FALSE, 1, (2), (0), SCPI_EXPR_OK, 0);
     TEST_ChannelList("(@1,2)", 2, 1, FALSE, 0, (0), (0), SCPI_EXPR_NO_MORE, 0);
@@ -1800,6 +1804,8 @@ static void testParamNumber(void) {
     TEST_ParamNumberUnchanged("MAX", NULL, SCPI_ERROR_SYSTEM_ERROR);
     TEST_ParamNumberUnchanged("MAXX", scpi_special_numbers_def, SCPI_ERROR_ILLEGAL_PARAMETER_VALUE);
     TEST_ParamNumberUnchanged("1 XYZ", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
+    TEST_ParamNumberUnchanged("1 EX", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
+    TEST_ParamNumberUnchanged("1e3 zz", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
     TEST_ParamNumberUnchanged("1 /", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
     TEST_ParamNumberUnchanged("1 V/", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
     TEST_ParamNumberUnchanged("1 V.", scpi_special_numbers_def, SCPI_ERROR_INVALID_SUFFIX);
@@ -1817,6 +1823,7 @@ static void testParamNumber(void) {
     TEST_ParamNumber("1.2e-1", TRUE, FALSE, SCPI_NUM_NUMBER, 0.12, SCPI_UNIT_NONE, 10, TRUE, 0);
     TEST_ParamNumber("1.2e-1V", TRUE, FALSE, SCPI_NUM_NUMBER, 0.12, SCPI_UNIT_VOLT, 10, TRUE, 0);
     TEST_ParamNumber("1.2mV", TRUE, FALSE, SCPI_NUM_NUMBER, 0.0012, SCPI_UNIT_VOLT, 10, TRUE, 0);
+    TEST_ParamNumber("1 E 3 mV", TRUE, FALSE, SCPI_NUM_NUMBER, 1, SCPI_UNIT_VOLT, 10, TRUE, 0);
     TEST_ParamNumber("100 OHM", TRUE, FALSE, SCPI_NUM_NUMBER, 100, SCPI_UNIT_OHM, 10, TRUE, 0);
     TEST_ParamNumber("9.9e34 kV", TRUE, FALSE, SCPI_NUM_NUMBER, 9.9e37, SCPI_UNIT_VOLT, 10, TRUE, 0);
     TEST_ParamNumber("100\vOHM", TRUE, FALSE, SCPI_NUM_NUMBER, 100, SCPI_UNIT_OHM, 10, TRUE, 0);

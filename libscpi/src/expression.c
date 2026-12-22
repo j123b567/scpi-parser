@@ -38,16 +38,45 @@
 #include "scpi/error.h"
 #include "scpi/parser.h"
 
-#include "lexer_private.h"
+#include "scanner_private.h"
+#include "utils_private.h"
+
+static scpi_bool_t isEos(lex_state_t * state) {
+    return (state->pos >= (state->buffer + state->len)) ? TRUE : FALSE;
+}
 
 static void skipWhiteSpace(lex_state_t * state) {
-    scpi_token_t token;
-    scpiLex_WhiteSpace(state, &token);
+    while (!isEos(state) && isWhiteSpace(state->pos[0])) {
+        state->pos++;
+    }
+}
+
+static scpi_bool_t character(lex_state_t * state, char c) {
+    if (!isEos(state) && (state->pos[0] == c)) {
+        state->pos++;
+        return TRUE;
+    }
+    return FALSE;
+}
+
+/**
+ * Parse decimal numeric program data without suffix
+ * @param state parser state
+ * @param token the number
+ * @return TRUE if there is a number at the current position
+ */
+static scpi_bool_t decimalNumber(lex_state_t * state, scpi_token_t * token) {
+    scpiScan_Element(state->pos, (size_t) (state->buffer + state->len - state->pos), token);
+    if ((token->type == SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA) && (token->ptr == state->pos)) {
+        state->pos += token->len;
+        return TRUE;
+    }
+    return FALSE;
 }
 
 /**
  * Parse one range or single value
- * @param state lexer state
+ * @param state parser state
  * @param isRange return true if parsed expression is range
  * @param valueFrom return parsed value from
  * @param valueTo return parsed value to
@@ -57,12 +86,12 @@ static void skipWhiteSpace(lex_state_t * state) {
  */
 static scpi_expr_result_t numericRange(lex_state_t * state, scpi_bool_t * isRange, scpi_token_t * valueFrom, scpi_token_t * valueTo) {
     skipWhiteSpace(state);
-    if (scpiLex_DecimalNumericProgramData(state, valueFrom)) {
+    if (decimalNumber(state, valueFrom)) {
         skipWhiteSpace(state);
-        if (scpiLex_Colon(state, valueTo)) {
+        if (character(state, ':')) {
             *isRange = TRUE;
             skipWhiteSpace(state);
-            if (scpiLex_DecimalNumericProgramData(state, valueTo)) {
+            if (decimalNumber(state, valueTo)) {
                 skipWhiteSpace(state);
                 return SCPI_EXPR_OK;
             } else {
@@ -120,14 +149,14 @@ scpi_expr_result_t SCPI_ExprNumericListEntry(scpi_t * context, scpi_parameter_t 
         } else {
             res = numericRange(&lex, &range, &from, &to);
         }
-        if (res == SCPI_EXPR_NO_MORE && (i > 0 || !scpiLex_IsEos(&lex))) {
+        if (res == SCPI_EXPR_NO_MORE && (i > 0 || !isEos(&lex))) {
             res = SCPI_EXPR_ERROR;
         }
         if (res != SCPI_EXPR_OK) {
             break;
         }
-        if (!scpiLex_Comma(&lex, &from)) {
-            if (!scpiLex_IsEos(&lex)) {
+        if (!character(&lex, ',')) {
+            if (!isEos(&lex)) {
                 res = SCPI_EXPR_ERROR;
             } else if (i < index) {
                 res = SCPI_EXPR_NO_MORE;
@@ -207,7 +236,7 @@ scpi_expr_result_t SCPI_ExprNumericListEntryDouble(scpi_t * context, scpi_parame
 /**
  * Parse one channel_spec e.g. "1!5!8"
  * @param context
- * @param state lexer state
+ * @param state parser state
  * @param values range values
  * @param length length of values array
  * @param dimensions real number of dimensions
@@ -218,13 +247,13 @@ static scpi_expr_result_t channelSpec(scpi_t * context, lex_state_t * state, int
     scpi_parameter_t param;
     size_t i = 0;
     skipWhiteSpace(state);
-    while (scpiLex_DecimalNumericProgramData(state, &param)) {
+    while (decimalNumber(state, &param)) {
         if (i < length && !SCPI_ParamToInt32(context, &param, &values[i])) {
             return SCPI_EXPR_ERROR;
         }
 
         skipWhiteSpace(state);
-        if (scpiLex_SpecificCharacter(state, &param, '!')) {
+        if (character(state, '!')) {
             i++;
             skipWhiteSpace(state);
         } else {
@@ -245,7 +274,7 @@ static scpi_expr_result_t channelSpec(scpi_t * context, lex_state_t * state, int
 /**
  * Parse channel_range e.g. "1!2:5!6"
  * @param context
- * @param state lexer state
+ * @param state parser state
  * @param isRange return true if it is range
  * @param valuesFrom return array of values from
  * @param valuesTo return array of values to
@@ -254,14 +283,13 @@ static scpi_expr_result_t channelSpec(scpi_t * context, lex_state_t * state, int
  * @return SCPI_EXPR_OK or SCPI_EXPR_ERROR after an error was pushed
  */
 static scpi_expr_result_t channelRange(scpi_t * context, lex_state_t * state, scpi_bool_t * isRange, int32_t * valuesFrom, int32_t * valuesTo, size_t length, size_t * dimensions) {
-    scpi_token_t token;
     scpi_expr_result_t err;
     size_t fromDimensions;
     size_t toDimensions;
 
     err = channelSpec(context, state, valuesFrom, length, &fromDimensions);
     if (err == SCPI_EXPR_OK) {
-        if (scpiLex_Colon(state, &token)) {
+        if (character(state, ':')) {
             *isRange = TRUE;
             err = channelSpec(context, state, valuesTo, length, &toDimensions);
             if (err == SCPI_EXPR_ERROR) {
@@ -301,7 +329,6 @@ scpi_expr_result_t SCPI_ExprChannelListEntry(scpi_t * context, scpi_parameter_t 
     lex_state_t lex;
     int i;
     scpi_expr_result_t res = SCPI_EXPR_OK;
-    scpi_token_t token;
     scpi_bool_t range;
     size_t dims;
 
@@ -321,7 +348,7 @@ scpi_expr_result_t SCPI_ExprChannelListEntry(scpi_t * context, scpi_parameter_t 
 
     /* detect channel list expression */
     skipWhiteSpace(&lex);
-    if (!scpiLex_SpecificCharacter(&lex, &token, '@')) {
+    if (!character(&lex, '@')) {
         SCPI_ErrorPush(context, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
         return SCPI_EXPR_ERROR;
     }
@@ -336,8 +363,8 @@ scpi_expr_result_t SCPI_ExprChannelListEntry(scpi_t * context, scpi_parameter_t 
         if (res != SCPI_EXPR_OK) {
             break;
         }
-        if (!scpiLex_Comma(&lex, &token)) {
-            if (!scpiLex_IsEos(&lex)) {
+        if (!character(&lex, ',')) {
+            if (!isEos(&lex)) {
                 SCPI_ErrorPush(context, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
                 res = SCPI_EXPR_ERROR;
             } else if (i < index) {

@@ -708,3 +708,31 @@ void scpiScan_Run(scpi_scanner_t * s, scpi_scan_unit_t * u, const char * data, s
         }
     }
 }
+
+/**
+ * Scan one program data element at the beginning of data, e.g. a number in
+ * an expression. The element ends at the first byte that cannot continue it.
+ * Leading white space is skipped, so the element may start after data.
+ * @param data
+ * @param len length of data
+ * @param token the element, type SCPI_TOKEN_UNKNOWN if there is none
+ */
+void scpiScan_Element(char * data, size_t len, scpi_token_t * token) {
+    scpi_scanner_t s;
+    scpi_scan_event_t ev;
+
+    scpiScan_InitData(&s, NULL, 0);
+    do {
+        scpiScan_Run(&s, NULL, data, len, TRUE, FALSE, &ev);
+    } while ((ev.type != SCPI_SCAN_ELEMENT) && (ev.type != SCPI_SCAN_UNIT) && (s.state != S_INVALID));
+
+    if (ev.type == SCPI_SCAN_ELEMENT) {
+        token->type = (scpi_token_type_t) s.element_type;
+        token->ptr = data + s.element_start;
+        token->len = (int) (s.element_end - s.element_start);
+    } else {
+        token->type = SCPI_TOKEN_UNKNOWN;
+        token->ptr = data;
+        token->len = 0;
+    }
+}

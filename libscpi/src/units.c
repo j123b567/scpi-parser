@@ -43,7 +43,6 @@
 #include "utils_private.h"
 #include "scpi/utils.h"
 #include "scpi/error.h"
-#include "lexer_private.h"
 
 
 /*
@@ -370,6 +369,49 @@ static scpi_bool_t transformNumber(scpi_t * context, const char * unit, size_t l
     return TRUE;
 }
 
+static scpi_bool_t isDigitChar(char c) {
+    return ((c >= '0') && (c <= '9')) ? TRUE : FALSE;
+}
+
+/**
+ * Find the suffix of decimal numeric program data with suffix
+ * (IEEE 488.2 7.7.2.2, 7.7.3.2), already accepted by the scanner
+ * @param param the program data
+ * @param token the suffix
+ */
+static void suffixProgramData(const scpi_parameter_t * param, scpi_token_t * token) {
+    char * p = param->ptr;
+    char * end = param->ptr + param->len;
+    char * e;
+
+    if ((p < end) && ((*p == '+') || (*p == '-'))) {
+        p++;
+    }
+    while ((p < end) && (isDigitChar(*p) || (*p == '.'))) {
+        p++;
+    }
+    /* an exponent may follow white space, otherwise E starts the suffix */
+    for (e = p; (e < end) && isWhiteSpace(*e); e++) {
+    }
+    if ((e < end) && ((*e == 'E') || (*e == 'e'))) {
+        for (e++; (e < end) && isWhiteSpace(*e); e++) {
+        }
+        if ((e < end) && ((*e == '+') || (*e == '-'))) {
+            e++;
+        }
+        if ((e < end) && isDigitChar(*e)) {
+            for (p = e; (p < end) && isDigitChar(*p); p++) {
+            }
+        }
+    }
+    while ((p < end) && isWhiteSpace(*p)) {
+        p++;
+    }
+    token->type = SCPI_TOKEN_SUFFIX_PROGRAM_DATA;
+    token->ptr = p;
+    token->len = (int) (end - p);
+}
+
 /**
  * Parse parameter as number, number with unit or special value (min, max, default, ...)
  * @param context
@@ -379,7 +421,6 @@ static scpi_bool_t transformNumber(scpi_t * context, const char * unit, size_t l
  */
 scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special, scpi_number_t * value, scpi_bool_t mandatory) {
     scpi_token_t token;
-    lex_state_t state;
     scpi_parameter_t param;
     scpi_bool_t result;
     int32_t tag;
@@ -395,10 +436,6 @@ scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special
     if (!result) {
         return result;
     }
-
-    state.buffer = param.ptr;
-    state.pos = state.buffer;
-    state.len = param.len;
 
     switch (param.type) {
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
@@ -442,9 +479,7 @@ scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special
             result = SCPI_ParamToDouble(context, &param, &(number.content.value));
             break;
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
-            scpiLex_DecimalNumericProgramData(&state, &token);
-            scpiLex_WhiteSpace(&state, &token);
-            scpiLex_SuffixProgramData(&state, &token);
+            suffixProgramData(&param, &token);
 
             result = SCPI_ParamToDouble(context, &param, &(number.content.value))
                     && transformNumber(context, token.ptr, token.len, &number);
@@ -455,11 +490,8 @@ scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special
             }
             break;
         case SCPI_TOKEN_PROGRAM_MNEMONIC:
-            scpiLex_WhiteSpace(&state, &token);
-            scpiLex_CharacterProgramData(&state, &token);
-
             /* convert string to special number type */
-            result = SCPI_ParamToChoice(context, &token, special, &tag);
+            result = SCPI_ParamToChoice(context, &param, special, &tag);
             if (result) {
                 number.special = TRUE;
                 number.content.tag = tag;

@@ -74,6 +74,7 @@ extern "C" {
     void scpiScan_Init(scpi_scanner_t * scanner, scpi_scan_unit_t * unit, size_t pos) LOCAL;
     void scpiScan_InitData(scpi_scanner_t * scanner, scpi_scan_unit_t * unit, size_t pos) LOCAL;
     void scpiScan_Run(scpi_scanner_t * scanner, scpi_scan_unit_t * unit, const char * data, size_t len, scpi_bool_t end, scpi_bool_t rewind, scpi_scan_event_t * event) LOCAL;
+    void scpiScan_Element(char * data, size_t len, scpi_token_t * token) LOCAL;
 
 #ifdef __cplusplus
 }
