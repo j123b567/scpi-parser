@@ -348,77 +348,173 @@ void SCPI_InitHeap(scpi_t * context,
 #endif
 
 /**
- * Interface to the application. Adds data to system buffer and try to search
- * command line termination. If the termination is found or if len=0, command
- * parser is called.
+ * Remove all scanned bytes after the header path from the input buffer
+ * @param context
+ * @param path - length of the header path to keep at the beginning
+ */
+static void inputRemove(scpi_t * context, size_t path) {
+    size_t end = context->scanner.pos;
+
+    if (context->input_action == SCPI_INPUT_STORE) {
+        memmove(context->buffer.data + path, context->buffer.data + end, context->buffer.position - end);
+        context->buffer.position -= end - path;
+    }
+    context->scanner.pos = path;
+    context->input_path = path;
+}
+
+/**
+ * Execute a complete program message unit after the header path at the
+ * beginning of the input buffer and remove it from the buffer. Keep the path
+ * of its header for the next unit of the message.
+ * @param context
+ * @param ev - the unit event of the scanner
+ * @return FALSE if the unit was discarded or there was some error during
+ * evaluation of commands
+ */
+static scpi_bool_t inputUnit(scpi_t * context, const scpi_scan_event_t * ev) {
+    scpi_bool_t last = ev->termination != SCPI_MESSAGE_TERMINATION_SEMICOLON;
+    scpi_bool_t result = FALSE;
+    scpi_token_t prev = {SCPI_TOKEN_UNKNOWN, NULL, 0};
+    size_t path = 0;
+
+    if (context->input_action == SCPI_INPUT_STORE) {
+        result = TRUE;
+        prev.ptr = context->buffer.data;
+        prev.len = (int) context->input_path;
+        parseUnit(context, &prev, context->buffer.data, &context->scanner, &context->scan_unit, ev->valid, &result);
+        if (!last) {
+            for (path = (size_t) prev.len; (path > 0) && (prev.ptr[path - 1] != ':'); path--) {
+            }
+            memmove(context->buffer.data, prev.ptr, path);
+        }
+    }
+    inputRemove(context, path);
+    if (last) {
+        messageEnd(context);
+        context->input_action = SCPI_INPUT_STORE;
+    }
+    return result;
+}
+
+/**
+ * Process an event of the input scanner
+ * @param context
+ * @param ev
+ * @return FALSE if there was some error during evaluation of commands
+ */
+static scpi_bool_t inputEvent(scpi_t * context, const scpi_scan_event_t * ev) {
+    if (ev->type == SCPI_SCAN_UNIT) {
+        if ((ev->termination != SCPI_MESSAGE_TERMINATION_SEMICOLON)
+                || (context->input_action == SCPI_INPUT_STORE)) {
+            return inputUnit(context, ev);
+        }
+    }
+    return TRUE;
+}
+
+/**
+ * Scan all bytes of the input buffer not scanned yet
+ * @param context
+ * @return FALSE if there was some error during evaluation of commands
+ */
+static scpi_bool_t inputScan(scpi_t * context) {
+    scpi_bool_t result = TRUE;
+    scpi_scan_event_t ev;
+
+    while (context->scanner.pos < context->buffer.position) {
+        scpiScan_Run(&context->scanner, &context->scan_unit, context->buffer.data, context->buffer.position, FALSE, TRUE, &ev);
+        result &= inputEvent(context, &ev);
+    }
+    return result;
+}
+
+/**
+ * Scan input that does not fit into the buffer, without storing it,
+ * until the end of the message
+ * @param context
+ * @param data
+ * @param len length of data
+ * @return number of bytes scanned
+ */
+static size_t inputDiscard(scpi_t * context, const char * data, size_t len) {
+    scpi_scan_event_t ev;
+    size_t pos;
+
+    /* positions in the discarded input are not used */
+    context->scanner.pos = 0;
+    for (;;) {
+        scpiScan_Run(&context->scanner, &context->scan_unit, data, len, FALSE, FALSE, &ev);
+        pos = context->scanner.pos;
+        if (ev.type == SCPI_SCAN_NONE) {
+            return pos;
+        }
+        inputEvent(context, &ev);
+        if (context->input_action == SCPI_INPUT_STORE) {
+            return pos;
+        }
+    }
+}
+
+/**
+ * Interface to the application. Adds data to the input buffer and executes
+ * each complete program message unit. With len=0 (END), the rest of the input
+ * buffer is executed as the end of the program message.
+ *
+ * The input buffer must hold the header path and one unit. The rest of a
+ * longer unit and of its message is discarded with -363 Input buffer overrun.
  *
  * @param context
  * @param data - data to process
  * @param len - length of data
- * @return
+ * @return FALSE if some data were discarded or there was some error during
+ * evaluation of commands
  */
 scpi_bool_t SCPI_Input(scpi_t * context, const char * data, int len) {
     scpi_bool_t result = TRUE;
-    size_t totcmdlen = 0;
-    int cmdlen = 0;
+    scpi_scan_event_t ev;
+    size_t i = 0;
 
     if (context == NULL || len < 0) {
         return FALSE;
     }
 
     if (len == 0) {
-        context->input_overrun = FALSE;
-        context->buffer.data[context->buffer.position] = 0;
-        result = SCPI_Parse(context, context->buffer.data, context->buffer.position);
-        context->buffer.position = 0;
-    } else {
-        int buffer_free;
-        const char * nl;
-
-        buffer_free = context->buffer.length - context->buffer.position;
-        while (context->input_overrun || len > (buffer_free - 1)) {
-            if (!context->input_overrun) {
-                /* Input buffer overrun - invalidate buffer */
-                context->buffer.position = 0;
-                context->buffer.data[context->buffer.position] = 0;
-                SCPI_ErrorPush(context, SCPI_ERROR_INPUT_BUFFER_OVERRUN);
-                context->input_overrun = TRUE;
-                buffer_free = context->buffer.length;
-                result = FALSE;
-            }
-            nl = (const char *) memchr(data, '\n', len);
-            if (nl == NULL) {
-                return FALSE;
-            }
-            context->input_overrun = FALSE;
-            len -= nl + 1 - data;
-            data = nl + 1;
-            if (len == 0) {
-                return FALSE;
-            }
-        }
-        memcpy(&context->buffer.data[context->buffer.position], data, len);
-        context->buffer.position += len;
-        context->buffer.data[context->buffer.position] = 0;
-
-
-        while (1) {
-            cmdlen = scpiParser_detectProgramMessageUnit(&context->parser_state, context->buffer.data + totcmdlen, context->buffer.position - totcmdlen);
-            totcmdlen += cmdlen;
-
-            if (context->parser_state.termination == SCPI_MESSAGE_TERMINATION_NL) {
-                result &= SCPI_Parse(context, context->buffer.data, totcmdlen);
-                memmove(context->buffer.data, context->buffer.data + totcmdlen, context->buffer.position - totcmdlen);
-                context->buffer.position -= totcmdlen;
-                totcmdlen = 0;
-            } else {
-                if (context->parser_state.programHeader.type == SCPI_TOKEN_UNKNOWN
-                        && context->parser_state.termination == SCPI_MESSAGE_TERMINATION_NONE) break;
-                if (totcmdlen >= context->buffer.position) break;
-            }
-        }
+        do {
+            scpi_bool_t store = context->input_action == SCPI_INPUT_STORE;
+            scpiScan_Run(&context->scanner, &context->scan_unit, context->buffer.data,
+                    store ? context->buffer.position : context->scanner.pos, TRUE, store, &ev);
+            result &= inputEvent(context, &ev);
+        } while ((ev.type != SCPI_SCAN_UNIT) || (ev.termination != SCPI_MESSAGE_TERMINATION_END));
     }
 
+    while (i < (size_t) len) {
+        size_t n;
+        if (context->input_action == SCPI_INPUT_DISCARD) {
+            i += inputDiscard(context, data + i, (size_t) len - i);
+            result = FALSE;
+            continue;
+        }
+        if (context->buffer.position + 1 >= context->buffer.length) {
+            /* Input buffer overrun - discard the rest of the message */
+            SCPI_ErrorPush(context, SCPI_ERROR_INPUT_BUFFER_OVERRUN);
+            context->input_action = SCPI_INPUT_DISCARD;
+            context->buffer.position = 0;
+            context->scanner.pos = 0;
+            context->input_path = 0;
+            continue;
+        }
+        n = context->buffer.length - 1 - context->buffer.position;
+        if (n > (size_t) len - i) {
+            n = (size_t) len - i;
+        }
+        memcpy(context->buffer.data + context->buffer.position, data + i, n);
+        context->buffer.position += n;
+        i += n;
+        result &= inputScan(context);
+    }
+
+    context->buffer.data[context->buffer.position] = 0;
     return result;
 }
 

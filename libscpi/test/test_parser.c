@@ -374,6 +374,13 @@ static void testCommandsHandling(void) {
     error_buffer_clear();
 
     /* Test empty command at END */
+    TEST_INPUT("*IDN?;", "MA,IN,0,VER");
+    CU_ASSERT_FALSE(SCPI_Input(&scpi_context, NULL, 0));
+    CU_ASSERT_STRING_EQUAL("MA,IN,0,VER" SCPI_LINE_ENDING, output_buffer);
+    output_buffer_clear();
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INVALID_CHARACTER);
+    error_buffer_clear();
     {
         char parse[] = "*IDN?;";
         CU_ASSERT_FALSE(SCPI_Parse(&scpi_context, parse, 6));
@@ -443,6 +450,8 @@ static void testErrorHandling(void) {
     TEST_ERROR("*ESE 0\r\n", "", TRUE, 0);
     TEST_ERROR("TEST:TREEA? 1,;TREEB?\r\n", "20" SCPI_LINE_ENDING, FALSE, SCPI_ERROR_INVALID_CHARACTER);
     CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    SCPI_Input(&scpi_context, "TEST:TREEA? 1,;", 15);
+    TEST_ERROR("TREEB?\r\n", "20" SCPI_LINE_ENDING, TRUE, 0);
     TEST_ERROR("TEST:TREEA!;TREEB?\r\n", "", FALSE, SCPI_ERROR_INVALID_CHARACTER);
     CU_ASSERT_EQUAL(err_buffer[1], SCPI_ERROR_UNDEFINED_HEADER);
     TEST_ERROR("TEST:)\r\n", "", FALSE, SCPI_ERROR_INVALID_CHARACTER);
@@ -543,7 +552,79 @@ static void testErrorHandling(void) {
     error_buffer_clear();
 }
 
+static void inputPieces(const char * data, size_t len, size_t first, size_t piece) {
+    size_t pos = 0;
+    size_t n = first;
+
+    output_buffer_clear();
+    error_buffer_clear();
+    SCPI_RegSet(&scpi_context, SCPI_REG_ESE, 0);
+    while (pos < len) {
+        if (n > len - pos) {
+            n = len - pos;
+        }
+        SCPI_Input(&scpi_context, data + pos, (int) n);
+        pos += n;
+        n = piece;
+    }
+}
+
 static void testInputSplit(void) {
+    static const char * const inputs[][2] = {
+        {"*ESE 2;*ESE?\r\n*ESE 0;*ESE? 1\n", "2" SCPI_LINE_ENDING "0" SCPI_LINE_ENDING},
+        {"TEXT? \"a;*ESE 1\n\",'b\"\r\n;'\n*ESE?\n", "\"b\"\"\r\n;\"" SCPI_LINE_ENDING "0" SCPI_LINE_ENDING},
+        {"TEXT? \"x\",\"\xa0\";*ESE 1\n*ESE?;*ESE 0\n", "1" SCPI_LINE_ENDING},
+        {"*ESE 1,#15a\nbc,\n*ESE?\n", "1" SCPI_LINE_ENDING},
+        {"SAM #18\n*ESE 1;\n*ESE?\n", "0" SCPI_LINE_ENDING},
+        {"*ESE 1,(\n);*ESE?\n", "0" SCPI_LINE_ENDING},
+        {"STAT:QUES:ENAB 5;ENAB?;:STAT:OPER:ENAB 3; ENAB?;*ESE?;ENAB?;STAT:QUES:ENAB 0\n", "5;3;0;3" SCPI_LINE_ENDING},
+        {"STAT:QUES:ENAB 7;XYZ;ENAB?;*ESE?;:ENAB?\n", "7;0" SCPI_LINE_ENDING},
+        {"*ESE\r\r 3\r;*ESE?\r\n*ESE 0\r\n", "3" SCPI_LINE_ENDING},
+    };
+    char output[sizeof (output_buffer)];
+    int_fast16_t errors[sizeof (err_buffer) / sizeof (err_buffer[0])];
+    size_t errors_pos;
+    size_t i;
+    size_t k;
+    size_t len;
+
+    for (i = 0; i < sizeof (inputs) / sizeof (inputs[0]); i++) {
+        len = strlen(inputs[i][0]);
+        inputPieces(inputs[i][0], len, len, len);
+        memcpy(output, output_buffer, sizeof (output));
+        memcpy(errors, err_buffer, sizeof (errors));
+        errors_pos = err_buffer_pos;
+        CU_ASSERT_STRING_EQUAL(output, inputs[i][1]);
+        CU_ASSERT_EQUAL(scpi_context.buffer.position, 0);
+
+        for (k = 1; k < len; k++) {
+            inputPieces(inputs[i][0], len, k, len);
+            CU_ASSERT_STRING_EQUAL(output_buffer, output);
+            CU_ASSERT_EQUAL(err_buffer_pos, errors_pos);
+            CU_ASSERT_EQUAL(memcmp(err_buffer, errors, errors_pos * sizeof (errors[0])), 0);
+        }
+        inputPieces(inputs[i][0], len, 1, 1);
+        CU_ASSERT_STRING_EQUAL(output_buffer, output);
+        CU_ASSERT_EQUAL(scpi_context.buffer.position, 0);
+        CU_ASSERT_EQUAL(err_buffer_pos, errors_pos);
+        CU_ASSERT_EQUAL(memcmp(err_buffer, errors, errors_pos * sizeof (errors[0])), 0);
+    }
+
+    inputPieces("*ESE 1,", 7, 7, 7);
+    CU_ASSERT_FALSE(SCPI_Input(&scpi_context, NULL, 0));
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INVALID_CHARACTER);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    inputPieces("*ESE 1,#15ab", 12, 12, 12);
+    CU_ASSERT_FALSE(SCPI_Input(&scpi_context, NULL, 0));
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INVALID_CHARACTER);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    inputPieces("*ESE 1;*ESE 2, ", 15, 15, 15);
+    CU_ASSERT_FALSE(SCPI_Input(&scpi_context, NULL, 0));
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INVALID_CHARACTER);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE?\n", 6));
+    CU_ASSERT_STRING_EQUAL("1" SCPI_LINE_ENDING, output_buffer);
+
     {
         char parse[] = "*ESE 2;*ESE 1,";
         output_buffer_clear();
@@ -573,6 +654,78 @@ static void testInputSplit(void) {
         CU_ASSERT_STRING_EQUAL("20" SCPI_LINE_ENDING, output_buffer);
         CU_ASSERT_EQUAL(err_buffer_pos, 1);
     }
+
+    inputPieces("TEXT? \"a\",\"b;*ESE 1", 19, 19, 19);
+    CU_ASSERT_FALSE(SCPI_Input(&scpi_context, NULL, 0));
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INVALID_CHARACTER);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE?\n", 6));
+    CU_ASSERT_STRING_EQUAL("1" SCPI_LINE_ENDING, output_buffer);
+
+    output_buffer_clear();
+    error_buffer_clear();
+}
+
+static void testInputUnits(void) {
+    char data[SCPI_INPUT_BUFFER_LENGTH * 2];
+    size_t i;
+
+    output_buffer_clear();
+    error_buffer_clear();
+    SCPI_RegSet(&scpi_context, SCPI_REG_ESE, 0);
+    CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE 1;*ESE?;", 13));
+    CU_ASSERT_STRING_EQUAL("1", output_buffer);
+    CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE?\n", 6));
+    CU_ASSERT_STRING_EQUAL("1;1" SCPI_LINE_ENDING, output_buffer);
+
+    memcpy(data, "STAT:QUES:ENAB 1", 16);
+    for (i = 16; i + 7 + 14 <= sizeof (data); i += 7) {
+        memcpy(data + i, ";ENAB 2", 7);
+    }
+    memcpy(data + i, ";ENAB?;ENAB 0\n", 14);
+    i += 14;
+    inputPieces(data, i, 5, 5);
+    CU_ASSERT_STRING_EQUAL("2" SCPI_LINE_ENDING, output_buffer);
+    CU_ASSERT_EQUAL(err_buffer_pos, 0);
+
+    output_buffer_clear();
+    error_buffer_clear();
+}
+
+static void testInputOverrun(void) {
+    char data[SCPI_INPUT_BUFFER_LENGTH + 40];
+    size_t i;
+
+#define TEST_OVERRUN(prefix, inner, suffix, output) {           \
+    memset(data, 'A', sizeof (data));                           \
+    memcpy(data, prefix, strlen(prefix));                       \
+    memcpy(data + 100, inner, strlen(inner));                   \
+    memcpy(data + sizeof (data) - strlen(suffix), suffix, strlen(suffix)); \
+    for (i = 1; i <= sizeof (data); i *= 7) {                   \
+        inputPieces(data, sizeof (data), i, i);                 \
+        CU_ASSERT_STRING_EQUAL(output, output_buffer);          \
+        CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INPUT_BUFFER_OVERRUN); \
+        CU_ASSERT_EQUAL(err_buffer_pos, 1);                     \
+    }                                                           \
+}
+
+    TEST_OVERRUN("TEXT? \"", "\n*ESE 1\n", "\"\n*ESE?\n", "0" SCPI_LINE_ENDING);
+    TEST_OVERRUN("TEXT? 'A\"", "\n*ESE 1;''\n", "'\n*ESE?\n", "0" SCPI_LINE_ENDING);
+    TEST_OVERRUN("SAM #3280", "\n*ESE 1\n", "\n*ESE?\n", "0" SCPI_LINE_ENDING);
+    TEST_OVERRUN("*ESE 1;*ESE?;*IDN? ", "", "\n*ESE?\n", "1" SCPI_LINE_ENDING "1" SCPI_LINE_ENDING);
+    inputPieces(data, sizeof (data) - 7, sizeof (data), 1);
+    CU_ASSERT_FALSE(SCPI_Input(&scpi_context, NULL, 0));
+    CU_ASSERT_TRUE(SCPI_Input(&scpi_context, "*ESE?\n", 6));
+    CU_ASSERT_STRING_EQUAL("1" SCPI_LINE_ENDING "1" SCPI_LINE_ENDING, output_buffer);
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INPUT_BUFFER_OVERRUN);
+    CU_ASSERT_EQUAL(err_buffer_pos, 1);
+    memcpy(data, "STAT:QUES:ENAB?;*IDN? ", 22);
+    memcpy(data + sizeof (data) - 7, "\nENAB?\n", 7);
+    inputPieces(data, sizeof (data), sizeof (data), 1);
+    CU_ASSERT_STRING_EQUAL("0" SCPI_LINE_ENDING, output_buffer);
+    CU_ASSERT_EQUAL(err_buffer[0], SCPI_ERROR_INPUT_BUFFER_OVERRUN);
+    CU_ASSERT_EQUAL(err_buffer[1], SCPI_ERROR_UNDEFINED_HEADER);
+    CU_ASSERT_EQUAL(err_buffer_pos, 2);
 
     output_buffer_clear();
     error_buffer_clear();
@@ -2389,6 +2542,8 @@ int main() {
             || (NULL == CU_add_test(pSuite, "Error handling", testErrorHandling))
             || (NULL == CU_add_test(pSuite, "Device dependent error handling", testErrorHandlingDeviceDependent))
             || (NULL == CU_add_test(pSuite, "Input split", testInputSplit))
+            || (NULL == CU_add_test(pSuite, "Input units", testInputUnits))
+            || (NULL == CU_add_test(pSuite, "Input overrun", testInputOverrun))
             || (NULL == CU_add_test(pSuite, "IEEE 488.2 Mandatory commands", testIEEE4882))
             || (NULL == CU_add_test(pSuite, "Numeric list", testNumericList))
             || (NULL == CU_add_test(pSuite, "Channel list", testChannelList))

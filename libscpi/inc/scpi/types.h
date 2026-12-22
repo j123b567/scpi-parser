@@ -285,6 +285,12 @@ extern "C" {
     };
     typedef struct _scpi_scan_unit_t scpi_scan_unit_t;
 
+    enum _scpi_input_action_t {
+        SCPI_INPUT_STORE,
+        SCPI_INPUT_DISCARD
+    };
+    typedef enum _scpi_input_action_t scpi_input_action_t;
+
     struct _scpi_parser_state_t {
         scpi_token_t programHeader;
         scpi_token_t programData;
@@ -479,10 +485,12 @@ extern "C" {
         scpi_reg_val_t registers[SCPI_REG_COUNT];
         const scpi_unit_def_t * units;
         void * user_context;
-        scpi_parser_state_t parser_state;
         const char * idn[4];
         size_t arbitrary_remaining;
-        scpi_bool_t input_overrun;
+        scpi_scanner_t scanner;
+        scpi_scan_unit_t scan_unit;
+        scpi_input_action_t input_action;
+        size_t input_path;
     };
 
     enum _scpi_array_format_t {
