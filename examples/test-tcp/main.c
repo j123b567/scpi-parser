@@ -34,6 +34,7 @@
  *
  */
 
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,7 +42,6 @@
 #include <netinet/in.h>
 #include <sys/select.h>
 #include <sys/socket.h>
-#include <sys/ioctl.h>
 #include <errno.h>
 #include <arpa/inet.h>
 #include <unistd.h>
@@ -53,11 +53,13 @@
 size_t SCPI_Write(scpi_t * context, const char * data, size_t len) {
     if (context->user_context != NULL) {
         int fd = *(int *) (context->user_context);
+        ssize_t written;
 
         int state = 1;
         setsockopt(fd, IPPROTO_TCP, TCP_CORK, &state, sizeof(state));
 
-        return write(fd, data, len);
+        written = write(fd, data, len);
+        return written < 0 ? 0 : (size_t) written;
     }
     return 0;
 }
@@ -131,14 +133,6 @@ static int createServer(int port) {
         exit(-1);
     }
 
-    /* Set non blocking */
-    rc = ioctl(fd, FIONBIO, (char *) &on);
-    if (rc < 0) {
-        perror("ioctl() failed");
-        close(fd);
-        exit(-1);
-    }
-
     /* Bind to socket */
     rc = bind(fd, (struct sockaddr *) &servaddr, sizeof (servaddr));
     if (rc < 0) {
@@ -148,7 +142,7 @@ static int createServer(int port) {
     }
 
     /* Listen on socket */
-    listen(fd, 1);
+    rc = listen(fd, 1);
     if (rc < 0) {
         perror("listen() failed");
         close(fd);
@@ -198,6 +192,8 @@ int main(int argc, char** argv) {
             scpi_input_buffer, SCPI_INPUT_BUFFER_LENGTH,
             scpi_error_queue_data, SCPI_ERROR_QUEUE_SIZE);
 
+    signal(SIGPIPE, SIG_IGN);
+
     listenfd = createServer(5025);
 
     while (1) {
@@ -223,6 +219,8 @@ int main(int argc, char** argv) {
                 break;
             }
             if (rc == 0) { /* timeout */
+                /* Timeout ends an unterminated message: a simplification for interactive
+                 * clients. IEEE 488.2 7.5.2 allows only NL or END as terminator. */
                 SCPI_Input(&scpi_context, NULL, 0);
             }
             if (rc > 0) { /* something to read */
@@ -241,6 +239,8 @@ int main(int argc, char** argv) {
             }
         }
 
+        /* An unterminated message of this client stays in the parser input buffer
+         * and is processed together with the next input. */
         close(clifd);
     }
 

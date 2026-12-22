@@ -37,6 +37,7 @@
 
 #include "scpi/parser.h"
 #include "scpi/ieee488.h"
+#include "scpi/minimal.h"
 #include "scpi/error.h"
 #include "scpi/constants.h"
 
@@ -150,12 +151,22 @@ void SCPI_RegSet(scpi_t * context, scpi_reg_name_t name, scpi_reg_val_t val) {
     }
 
     scpi_reg_group_info_t register_group;
+    scpi_reg_class_t register_type;
 
     do {
-        scpi_reg_class_t register_type = scpi_reg_details[name].type;
+        register_type = scpi_reg_details[name].type;
         register_group = scpi_reg_group_details[scpi_reg_details[name].group];
 
         scpi_reg_val_t ptrans;
+
+        if ((register_type == SCPI_REG_CLASS_STB) || (register_type == SCPI_REG_CLASS_SRE)
+                || (scpi_reg_details[name].group == SCPI_REG_GROUP_ESR)) {
+            /* IEEE 488.2 11.2, 11.3.2, 11.5.1: 8 bit registers */
+            val &= 0xFF;
+        } else {
+            /* SCPI-99 Vol. 1, 9: bit 15 is always 0 */
+            val &= 0x7FFF;
+        }
 
         /* store old register value */
         scpi_reg_val_t old_val = context->registers[name];
@@ -172,11 +183,13 @@ void SCPI_RegSet(scpi_t * context, scpi_reg_name_t name, scpi_reg_val_t val) {
             {
                 scpi_reg_val_t stb = context->registers[SCPI_REG_STB] & ~STB_SRQ;
                 scpi_reg_val_t sre = context->registers[SCPI_REG_SRE] & ~STB_SRQ;
+                scpi_reg_val_t old_stb = register_type == SCPI_REG_CLASS_STB ? old_val & ~STB_SRQ : stb;
+                scpi_reg_val_t old_sre = register_type == SCPI_REG_CLASS_SRE ? old_val & ~STB_SRQ : sre;
 
                 if (stb & sre) {
-                    ptrans = ((old_val ^ val) & val);
                     context->registers[SCPI_REG_STB] |= STB_SRQ;
-                    if (ptrans & val) {
+                    /* IEEE 488.2 11.3.3.1 */
+                    if ((stb & sre) & ~(old_stb & old_sre)) {
                         writeControl(context, SCPI_CTRL_SRQ, context->registers[SCPI_REG_STB]);
                     }
                 } else {
@@ -185,6 +198,7 @@ void SCPI_RegSet(scpi_t * context, scpi_reg_name_t name, scpi_reg_val_t val) {
                 break;
             }
             case SCPI_REG_CLASS_EVEN:
+            case SCPI_REG_CLASS_ENAB:
             {
                 scpi_reg_val_t enable;
                 if(register_group.enable != SCPI_REG_NONE) {
@@ -193,7 +207,7 @@ void SCPI_RegSet(scpi_t * context, scpi_reg_name_t name, scpi_reg_val_t val) {
                     enable = 0xFFFF;
                 }
 
-                scpi_bool_t summary = val & enable;
+                scpi_bool_t summary = (SCPI_RegGet(context, register_group.event) & enable) != 0;
 
                 name = register_group.parent_reg;
                 val = SCPI_RegGet(context, register_group.parent_reg);
@@ -231,12 +245,42 @@ void SCPI_RegSet(scpi_t * context, scpi_reg_name_t name, scpi_reg_val_t val) {
                 }
                 break;
             }
-            case SCPI_REG_CLASS_ENAB:
             case SCPI_REG_CLASS_NTR:
             case SCPI_REG_CLASS_PTR:
                 return;
         }
-    } while(register_group.parent_reg != SCPI_REG_NONE);
+    } while ((name < SCPI_REG_COUNT)
+            && ((register_type == SCPI_REG_CLASS_COND) || (register_group.parent_reg != SCPI_REG_NONE)));
+}
+
+/**
+ * STATus:PRESet
+ * @param context
+ * @return
+ */
+scpi_result_t SCPI_StatusPreset(scpi_t * context) {
+    int group;
+
+    /* SCPI-99 Vol.2 20.2 */
+    SCPI_RegSet(context, SCPI_REG_QUESE, 0);
+    SCPI_RegSet(context, SCPI_REG_OPERE, 0);
+
+    /* SCPI-99 Vol.2 20.2: device-dependent groups, positive transitions
+     * by default, an application can set other filters afterwards */
+    for (group = SCPI_REG_GROUP_QUES + 1; group < SCPI_REG_GROUP_COUNT; group++) {
+        const scpi_reg_group_info_t * info = &scpi_reg_group_details[group];
+        if (info->ptfilt != SCPI_REG_NONE) {
+            SCPI_RegSet(context, info->ptfilt, 0x7FFF);
+        }
+        if (info->ntfilt != SCPI_REG_NONE) {
+            SCPI_RegSet(context, info->ntfilt, 0);
+        }
+        if (info->enable != SCPI_REG_NONE) {
+            SCPI_RegSet(context, info->enable, 0x7FFF);
+        }
+    }
+
+    return SCPI_RES_OK;
 }
 
 /**
@@ -283,6 +327,11 @@ scpi_result_t SCPI_CoreCls(scpi_t * context) {
 scpi_result_t SCPI_CoreEse(scpi_t * context) {
     int32_t new_ESE;
     if (SCPI_ParamInt32(context, &new_ESE, TRUE)) {
+        /* IEEE 488.2 10.10.6 */
+        if (new_ESE < 0 || new_ESE > 255) {
+            SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
+            return SCPI_RES_ERR;
+        }
         SCPI_RegSet(context, SCPI_REG_ESE, (scpi_reg_val_t) new_ESE);
         return SCPI_RES_OK;
     }
@@ -374,7 +423,13 @@ scpi_result_t SCPI_CoreRst(scpi_t * context) {
 scpi_result_t SCPI_CoreSre(scpi_t * context) {
     int32_t new_SRE;
     if (SCPI_ParamInt32(context, &new_SRE, TRUE)) {
-        SCPI_RegSet(context, SCPI_REG_SRE, (scpi_reg_val_t) new_SRE);
+        /* IEEE 488.2 10.34.6 */
+        if (new_SRE < 0 || new_SRE > 255) {
+            SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
+            return SCPI_RES_ERR;
+        }
+        /* IEEE 488.2 10.34.3 */
+        SCPI_RegSet(context, SCPI_REG_SRE, (scpi_reg_val_t) (new_SRE & ~STB_SRQ));
         return SCPI_RES_OK;
     }
     return SCPI_RES_ERR;

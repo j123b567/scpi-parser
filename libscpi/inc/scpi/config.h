@@ -44,6 +44,9 @@ extern "C" {
 
 #include "cc.h"
 
+/* All options must have the same value for the library and for the application,
+ * e.g. by the same -D options or by defining SCPI_USER_CONFIG for both
+ * and using one scpi_user_config.h */
 #ifdef SCPI_USER_CONFIG
 #include "scpi_user_config.h"
 #endif
@@ -53,8 +56,12 @@ extern "C" {
 #define LINE_ENDING_LF          "\n"    /*   use a <LF> line feed as termination charcter */
 #define LINE_ENDING_CRLF        "\r\n"  /*   use <CR><LF> carriage return + line feed as termination charcters */
 
+/* IEEE 488.2 8.5.2: response message terminator is NL.
+ * LINE_ENDING_CRLF is kept for compatibility with older versions.
+ * It has no effect on input: the program message terminator is NL, a CR is
+ * white space (7.4.1.2, 7.5.2), so CR LF is accepted, but not a lone CR. */
 #ifndef SCPI_LINE_ENDING
-#define SCPI_LINE_ENDING        LINE_ENDING_CRLF
+#define SCPI_LINE_ENDING        LINE_ENDING_LF
 #endif
 
 #ifndef USE_CUSTOM_REGISTERS
@@ -82,6 +89,7 @@ extern "C" {
  *
  * For small systems, full set of errors will occupy large ammount of data
  * It is enabled by default on full blown systems and disabled on limited bare metal systems
+ * It must have the same value for the library and for the application
  */
 #ifndef USE_FULL_ERROR_LIST
 #define USE_FULL_ERROR_LIST SYSTEM_TYPE
@@ -107,6 +115,15 @@ extern "C" {
 #else
 #ifndef USE_MEMORY_ALLOCATION_FREE
 #define USE_MEMORY_ALLOCATION_FREE 0
+#endif
+#endif
+
+/* Hide internal symbols of shared library. Not supported on PE/COFF and on some bare metal targets. */
+#ifndef USE_HIDDEN_VISIBILITY
+#if SYSTEM_TYPE == SYSTEM_FULL_BLOWN && !defined(_WIN32) && !defined(__CYGWIN__)
+#define USE_HIDDEN_VISIBILITY 1
+#else
+#define USE_HIDDEN_VISIBILITY 0
 #endif
 #endif
 
@@ -197,21 +214,21 @@ extern "C" {
 #if HAVE_DTOSTRE
 #define SCPIDEFINE_floatToStr(v, s, l) dtostre((double)(v), (s), 6, DTOSTR_PLUS_SIGN | DTOSTR_ALWAYS_SIGN | DTOSTR_UPPERCASE)
 #elif USE_CUSTOM_DTOSTRE
-#define SCPIDEFINE_floatToStr(v, s, l) SCPI_dtostre((v), (s), (l), 6, 0)
+#define SCPIDEFINE_floatToStr(v, s, l) SCPI_dtostre((v), (s), (l), 6, SCPI_DTOSTRE_UPPERCASE)
 #elif HAVE_SNPRINTF
-#define SCPIDEFINE_floatToStr(v, s, l) snprintf((s), (l), "%g", (double)(v))
+#define SCPIDEFINE_floatToStr(v, s, l) snprintf((s), (l), "%G", (double)(v))
 #else
-#define SCPIDEFINE_floatToStr(v, s, l) SCPI_dtostre((v), (s), (l), 6, 0)
+#define SCPIDEFINE_floatToStr(v, s, l) SCPI_dtostre((v), (s), (l), 6, SCPI_DTOSTRE_UPPERCASE)
 #endif
 
 #if HAVE_DTOSTRE
 #define SCPIDEFINE_doubleToStr(v, s, l) dtostre((v), (s), 15, DTOSTR_PLUS_SIGN | DTOSTR_ALWAYS_SIGN | DTOSTR_UPPERCASE)
 #elif USE_CUSTOM_DTOSTRE
-#define SCPIDEFINE_doubleToStr(v, s, l) SCPI_dtostre((v), (s), (l), 15, 0)
+#define SCPIDEFINE_doubleToStr(v, s, l) SCPI_dtostre((v), (s), (l), 15, SCPI_DTOSTRE_UPPERCASE)
 #elif HAVE_SNPRINTF
-#define SCPIDEFINE_doubleToStr(v, s, l) snprintf((s), (l), "%.15lg", (v))
+#define SCPIDEFINE_doubleToStr(v, s, l) snprintf((s), (l), "%.15lG", (v))
 #else
-#define SCPIDEFINE_doubleToStr(v, s, l) SCPI_dtostre((v), (s), (l), 15, 0)
+#define SCPIDEFINE_doubleToStr(v, s, l) SCPI_dtostre((v), (s), (l), 15, SCPI_DTOSTRE_UPPERCASE)
 #endif
 
 #if USE_DEVICE_DEPENDENT_ERROR_INFORMATION
@@ -250,24 +267,6 @@ extern "C" {
   #define SCPIDEFINE_isfinite(n)                        isfinite(n)
 #else
   #define SCPIDEFINE_isfinite(n)                        (!SCPIDEFINE_isnan((n)) && ((n) < INFINITY) && ((n) > -INFINITY))
-#endif
-
-#if HAVE_STRTOF
-  #define SCPIDEFINE_strtof(n, p)                       strtof((n), (p))
-#else
-  #define SCPIDEFINE_strtof(n, p)                       strtod((n), (p))
-#endif
-
-#if HAVE_STRTOLL
-  #define SCPIDEFINE_strtoll(n, p, b)                   strtoll((n), (p), (b))
-  #define SCPIDEFINE_strtoull(n, p, b)                  strtoull((n), (p), (b))
-#else
-  #define SCPIDEFINE_strtoll(n, p, b)                   strtoll((n), (p), (b))
-  #define SCPIDEFINE_strtoull(n, p, b)                  strtoull((n), (p), (b))
-  extern long long int strtoll(const char *nptr, char **endptr, int base);
-  extern unsigned long long int strtoull(const char *nptr, char **endptr, int base);
-  /* TODO: implement OUR_strtoll and OUR_strtoull */
-  /* #warning "64bit string to int conversion not implemented" */
 #endif
 
 #if HAVE_ISNAN

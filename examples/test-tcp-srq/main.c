@@ -35,6 +35,9 @@
  *
  */
 
+#define _POSIX_C_SOURCE 200809L
+
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -163,7 +166,7 @@ static int createServer(int port) {
     }
 
     /* Listen on socket */
-    listen(fd, 1);
+    rc = listen(fd, 1);
     if (rc < 0) {
         perror("listen() failed");
         close(fd);
@@ -183,7 +186,7 @@ static int waitServer(user_data_t * user_data) {
         FD_SET(user_data->io, &user_data->fds);
     }
 
-    if (user_data->io_listen >= 0) {
+    if ((user_data->io_listen >= 0) && (user_data->io < 0)) {
         FD_SET(user_data->io_listen, &user_data->fds);
     }
 
@@ -191,7 +194,7 @@ static int waitServer(user_data_t * user_data) {
         FD_SET(user_data->control_io, &user_data->fds);
     }
 
-    if (user_data->control_io_listen >= 0) {
+    if ((user_data->control_io_listen >= 0) && (user_data->control_io < 0)) {
         FD_SET(user_data->control_io_listen, &user_data->fds);
     }
 
@@ -206,10 +209,21 @@ static int waitServer(user_data_t * user_data) {
 static void processIoListen(user_data_t * user_data) {
     struct sockaddr_in cliaddr;
     socklen_t clilen;
+    int fd;
+    FILE * fio;
     clilen = sizeof (cliaddr);
 
-    user_data->io = accept(user_data->io_listen, (struct sockaddr *) &cliaddr, &clilen);
-    user_data->fio = fdopen(user_data->io, "r+");
+    fd = accept(user_data->io_listen, (struct sockaddr *) &cliaddr, &clilen);
+    if (fd < 0) {
+        return;
+    }
+    fio = fdopen(fd, "r+");
+    if (fio == NULL) {
+        close(fd);
+        return;
+    }
+    user_data->io = fd;
+    user_data->fio = fio;
 
     printf("Connection established %s\r\n", inet_ntoa(cliaddr.sin_addr));
 }
@@ -217,12 +231,23 @@ static void processIoListen(user_data_t * user_data) {
 static void processSrqIoListen(user_data_t * user_data) {
     struct sockaddr_in cliaddr;
     socklen_t clilen;
+    int fd;
     clilen = sizeof (cliaddr);
 
-    user_data->control_io = accept(user_data->control_io_listen, (struct sockaddr *) &cliaddr, &clilen);
+    fd = accept(user_data->control_io_listen, (struct sockaddr *) &cliaddr, &clilen);
+    if (fd < 0) {
+        return;
+    }
+    /* The control connection is not paired with the data connection:
+     * any client can open it and then receives SRQ caused by the data
+     * client. A real device should accept it only from the data
+     * client's address. */
+    user_data->control_io = fd;
     printf("Control Connection established %s\r\n", inet_ntoa(cliaddr.sin_addr));
 }
 
+/* An unterminated message of this client stays in the parser input buffer
+ * and is processed at the next select timeout or with the next client's data. */
 static void closeIo(user_data_t * user_data) {
     fclose(user_data->fio);
     user_data->fio = NULL;
@@ -305,6 +330,8 @@ int main(int argc, char** argv) {
             scpi_error_queue_data, SCPI_ERROR_QUEUE_SIZE);
     scpi_context.user_context = &user_data;
 
+    signal(SIGPIPE, SIG_IGN);
+
     user_data.io_listen = createServer(5025);
     user_data.control_io_listen = createServer(CONTROL_PORT);
 
@@ -317,6 +344,8 @@ int main(int argc, char** argv) {
         }
 
         if (rc == 0) { /* timeout */
+            /* Timeout ends an unterminated message: a simplification for interactive
+             * clients. IEEE 488.2 7.5.2 allows only NL or END as terminator. */
             SCPI_Input(&scpi_context, NULL, 0);
         }
 

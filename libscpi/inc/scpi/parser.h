@@ -60,6 +60,7 @@ extern "C" {
 
     size_t SCPI_ResultCharacters(scpi_t * context, const char * data, size_t len);
 #define SCPI_ResultMnemonic(context, data) SCPI_ResultCharacters((context), (data), strlen(data))
+    size_t SCPI_ResultChoice(scpi_t * context, const scpi_choice_def_t * options, int32_t tag);
 #define SCPI_ResultUInt8Base(c, v, b) SCPI_ResultUInt32Base((c), (v), (uint8_t)(b))
 #define SCPI_ResultUInt8(c, v) SCPI_ResultUInt32Base((c), (uint8_t)(v), 10)
 #define SCPI_ResultInt8(c, v) SCPI_ResultInt32((c), (int8_t)(v))

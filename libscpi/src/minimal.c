@@ -82,9 +82,7 @@ scpi_result_t SCPI_SystemErrorNextQ(scpi_t * context) {
     scpi_error_t error;
     SCPI_ErrorPop(context, &error);
     SCPI_ResultError(context, &error);
-#if USE_DEVICE_DEPENDENT_ERROR_INFORMATION
-    SCPIDEFINE_free(&context->error_info_heap, error.device_dependent_info, false);
-#endif
+    SCPI_ErrorFree(context, &error);
     return SCPI_RES_OK;
 }
 
@@ -146,6 +144,11 @@ scpi_result_t SCPI_StatusQuestionableEnableQ(scpi_t * context) {
 scpi_result_t SCPI_StatusQuestionableEnable(scpi_t * context) {
     int32_t new_QUESE;
     if (SCPI_ParamInt32(context, &new_QUESE, TRUE)) {
+        /* SCPI-99 Vol.2 20.1.3 */
+        if (new_QUESE < 0 || new_QUESE > 65535) {
+            SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
+            return SCPI_RES_ERR;
+        }
         SCPI_RegSet(context, SCPI_REG_QUESE, (scpi_reg_val_t) new_QUESE);
     }
     return SCPI_RES_OK;
@@ -198,18 +201,12 @@ scpi_result_t SCPI_StatusOperationEventQ(scpi_t * context) {
 scpi_result_t SCPI_StatusOperationEnable(scpi_t * context) {
     int32_t new_OPERE;
     if (SCPI_ParamInt32(context, &new_OPERE, TRUE)) {
+        /* SCPI-99 Vol.2 20.1.3 */
+        if (new_OPERE < 0 || new_OPERE > 65535) {
+            SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
+            return SCPI_RES_ERR;
+        }
         SCPI_RegSet(context, SCPI_REG_OPERE, (scpi_reg_val_t) new_OPERE);
     }
-    return SCPI_RES_OK;
-}
-
-/**
- * STATus:PRESet
- * @param context
- * @return
- */
-scpi_result_t SCPI_StatusPreset(scpi_t * context) {
-    /* clear STATUS:... */
-    SCPI_RegSet(context, SCPI_REG_QUES, 0);
     return SCPI_RES_OK;
 }

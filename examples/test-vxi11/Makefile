@@ -3,7 +3,7 @@ PROG = test
 
 SRCS = main.c vxi11_xdr.c ../common/scpi-def.c
 CFLAGS += -Wextra -Wmissing-prototypes -Wimplicit -I ../../libscpi/inc/ -I /usr/include/tirpc
-LDFLAGS += -lm -ltirpc ../../libscpi/dist/libscpi.a -Wl,--as-needed
+LDFLAGS += ../../libscpi/dist/libscpi.a -lm -ltirpc -Wl,--as-needed
 
 .PHONY: clean all
 

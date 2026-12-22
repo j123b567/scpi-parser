@@ -40,13 +40,15 @@
 #include <string.h>
 #include <ctype.h>
 #include <math.h>
+#include <float.h>
 
 #include "utils_private.h"
 #include "scpi/utils.h"
+#include "scpi/constants.h"
 
 #if HAVE_STRNCASECMP
 #include <strings.h>
-#endif // HAVE_STRNCASECMP
+#endif
 
 static size_t patternSeparatorShortPos(const char * pattern, size_t len);
 static size_t patternSeparatorPos(const char * pattern, size_t len);
@@ -244,100 +246,273 @@ size_t SCPI_UInt64ToStrBase(uint64_t val, char * str, size_t len, int8_t base) {
     return UInt64ToStrBaseSign(val, str, len, base, FALSE);
 }
 
+/* SCPI-99 7.2.1.4, 7.2.1.5 */
+static scpi_bool_t outOfRangeToStr(double val, char * str, size_t len) {
+    const char * text;
+
+    if (SCPIDEFINE_isnan(val)) {
+        text = SCPI_STD_NAN_STR;
+    } else if (val >= SCPI_STD_INFINITY) {
+        text = SCPI_STD_INFINITY_STR;
+    } else if (val <= -SCPI_STD_INFINITY) {
+        text = SCPI_STD_NINFINITY_STR;
+    } else {
+        return FALSE;
+    }
+
+    if (len > 0) {
+        strncpy(str, text, len);
+        str[len - 1] = '\0';
+    }
+    return TRUE;
+}
+
 /**
- * Converts float (32 bit) value to string
- * @param val   long value
+ * Converts float (32 bit) value to string, limited to SCPI range
+ * (NaN as 9.91E+37, values beyond +/-9.9E+37 as +/-9.9E+37)
+ * @param val   float value
  * @param str   converted textual representation
  * @param len   string buffer length
  * @return number of bytes written to str (without '\0')
  */
 size_t SCPI_FloatToStr(float val, char * str, size_t len) {
-    SCPIDEFINE_floatToStr(val, str, len);
+    if (!outOfRangeToStr(val, str, len)) {
+        SCPIDEFINE_floatToStr(val, str, len);
+    }
     return strlen(str);
 }
 
 /**
- * Converts double (64 bit) value to string
+ * Converts double (64 bit) value to string, limited to SCPI range
+ * (NaN as 9.91E+37, values beyond +/-9.9E+37 as +/-9.9E+37)
  * @param val   double value
  * @param str   converted textual representation
  * @param len   string buffer length
  * @return number of bytes written to str (without '\0')
  */
 size_t SCPI_DoubleToStr(double val, char * str, size_t len) {
-    SCPIDEFINE_doubleToStr(val, str, len);
+    if (!outOfRangeToStr(val, str, len)) {
+        SCPIDEFINE_doubleToStr(val, str, len);
+    }
     return strlen(str);
 }
 
 /**
- * Converts string to signed 32bit integer representation
+ * Converts decimal numeric string to integer, rounded to nearest, half away from zero
  * @param str   string value
- * @param val   32bit integer result
+ * @param len   string length
+ * @param magnitude    absolute value of the result
+ * @param negative     sign of the result
+ * @param overflow     magnitude does not fit to 64 bits
  * @return      number of bytes used in string
  */
-size_t strBaseToInt32(const char * str, int32_t * val, int8_t base) {
-    char * endptr;
-    *val = strtol(str, &endptr, base);
-    return endptr - str;
+size_t strDecimalToUInt64(const char * str, size_t len, uint64_t * magnitude, scpi_bool_t * negative, scpi_bool_t * overflow) {
+    const uint64_t max = (uint64_t) -1;
+    double unused;
+    size_t end = strToDouble(str, len, &unused);
+    size_t i = 0;
+    size_t first_digit;
+    long integer_digits = 0;
+    long exponent = 0;
+    long position = 0;
+    uint64_t result = 0;
+    scpi_bool_t exponent_negative = FALSE;
+    scpi_bool_t fraction = FALSE;
+    int digit;
+
+    *magnitude = 0;
+    *negative = FALSE;
+    *overflow = FALSE;
+
+    if (end == 0) {
+        return 0;
+    }
+
+    while (i < end && isWhiteSpace(str[i])) {
+        i++;
+    }
+    if (i < end && (str[i] == '+' || str[i] == '-')) {
+        *negative = str[i] == '-';
+        i++;
+    }
+    first_digit = i;
+    for (; i < end && (str[i] == '.' || (str[i] >= '0' && str[i] <= '9')); i++) {
+        if (str[i] == '.') {
+            fraction = TRUE;
+        } else if (!fraction) {
+            integer_digits++;
+        }
+    }
+    for (; i < end && str[i] != 'e' && str[i] != 'E'; i++) {
+    }
+    if (i < end) {
+        for (i++; i < end && (str[i] < '0' || str[i] > '9'); i++) {
+            if (str[i] == '-') {
+                exponent_negative = TRUE;
+            }
+        }
+        for (; i < end && exponent < 100000; i++) {
+            exponent = exponent * 10 + (str[i] - '0');
+        }
+        if (exponent_negative) {
+            exponent = -exponent;
+        }
+    }
+
+    /* IEEE 488.2 7.7.2.4.2 */
+    integer_digits += exponent;
+    for (i = first_digit; i < end && position <= integer_digits; i++) {
+        if (str[i] == '.') {
+            continue;
+        }
+        if (str[i] < '0' || str[i] > '9') {
+            break;
+        }
+        digit = str[i] - '0';
+        if (position < integer_digits) {
+            if (result > (max - digit) / 10) {
+                *overflow = TRUE;
+                return end;
+            }
+            result = result * 10 + digit;
+        } else if (digit >= 5) {
+            if (result == max) {
+                *overflow = TRUE;
+                return end;
+            }
+            result++;
+        }
+        position++;
+    }
+    for (; position < integer_digits && result != 0; position++) {
+        if (result > max / 10) {
+            *overflow = TRUE;
+            return end;
+        }
+        result *= 10;
+    }
+
+    *magnitude = result;
+    return end;
 }
 
-/**
- * Converts string to unsigned 32bit integer representation
- * @param str   string value
- * @param val   32bit integer result
- * @return      number of bytes used in string
- */
-size_t strBaseToUInt32(const char * str, uint32_t * val, int8_t base) {
-    char * endptr;
-    *val = strtoul(str, &endptr, base);
-    return endptr - str;
-}
+static const double powers_of_ten[] = {
+    1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
+    1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22
+};
 
 /**
- * Converts string to signed 64bit integer representation
+ * Converts string to double (64 bit) representation
  * @param str   string value
- * @param val   64bit integer result
+ * @param len   string length
+ * @param val   double result
  * @return      number of bytes used in string
  */
-size_t strBaseToInt64(const char * str, int64_t * val, int8_t base) {
-    char * endptr;
-    *val = SCPIDEFINE_strtoll(str, &endptr, base);
-    return endptr - str;
-}
+size_t strToDouble(const char * str, size_t len, double * val) {
+    size_t i = 0;
+    size_t end;
+    size_t digits = 0;
+    size_t mantissa_digits = 0;
+    uint64_t mantissa = 0;
+    long exponent = 0;
+    long exponent_value = 0;
+    scpi_bool_t negative = FALSE;
+    scpi_bool_t exponent_negative = FALSE;
+    scpi_bool_t fraction = FALSE;
+    double result;
+    char buffer[32];
+    size_t buffer_len;
 
-/**
- * Converts string to unsigned 64bit integer representation
- * @param str   string value
- * @param val   64bit integer result
- * @return      number of bytes used in string
- */
-size_t strBaseToUInt64(const char * str, uint64_t * val, int8_t base) {
-    char * endptr;
-    *val = SCPIDEFINE_strtoull(str, &endptr, base);
-    return endptr - str;
+    while (i < len && isWhiteSpace(str[i])) {
+        i++;
+    }
+    if (i < len && (str[i] == '+' || str[i] == '-')) {
+        negative = str[i] == '-';
+        i++;
+    }
+    for (; i < len; i++) {
+        if (str[i] == '.' && !fraction) {
+            fraction = TRUE;
+            continue;
+        }
+        if (str[i] < '0' || str[i] > '9') {
+            break;
+        }
+        digits++;
+        if (mantissa_digits < 19) {
+            if (mantissa != 0 || str[i] != '0') {
+                mantissa = mantissa * 10 + (uint64_t) (str[i] - '0');
+                mantissa_digits++;
+            }
+            if (fraction) {
+                exponent--;
+            }
+        } else if (!fraction) {
+            exponent++;
+        }
+    }
+    if (digits == 0) {
+        *val = 0;
+        return 0;
+    }
+    end = i;
+
+    i += skipWhitespace(str + i, len - i);
+    if (i < len && (str[i] == 'e' || str[i] == 'E')) {
+        i++;
+        i += skipWhitespace(str + i, len - i);
+        if (i < len && (str[i] == '+' || str[i] == '-')) {
+            exponent_negative = str[i] == '-';
+            i++;
+        }
+        if (i < len && str[i] >= '0' && str[i] <= '9') {
+            for (; i < len && str[i] >= '0' && str[i] <= '9'; i++) {
+                if (exponent_value < 100000) {
+                    exponent_value = exponent_value * 10 + (str[i] - '0');
+                }
+            }
+            exponent += exponent_negative ? -exponent_value : exponent_value;
+            end = i;
+        }
+    }
+
+    if (DBL_MANT_DIG >= 53 && mantissa <= ((uint64_t) 1 << 53) && exponent >= -22 && exponent <= 22) {
+        result = (double) mantissa;
+        if (exponent < 0) {
+            result /= powers_of_ten[-exponent];
+        } else {
+            result *= powers_of_ten[exponent];
+        }
+    } else {
+        buffer_len = UInt64ToStrBaseSign(mantissa, buffer, sizeof (buffer), 10, FALSE);
+        buffer[buffer_len++] = 'e';
+        SCPI_Int32ToStr((int32_t) exponent, buffer + buffer_len, sizeof (buffer) - buffer_len);
+        result = strtod(buffer, NULL);
+    }
+
+    *val = negative ? -result : result;
+    return end;
 }
 
 /**
  * Converts string to float (32 bit) representation
  * @param str   string value
+ * @param len   string length
  * @param val   float result
  * @return      number of bytes used in string
  */
-size_t strToFloat(const char * str, float * val) {
-    char * endptr;
-    *val = SCPIDEFINE_strtof(str, &endptr);
-    return endptr - str;
-}
-
-/**
- * Converts string to double (64 bit) representation
- * @param str   string value
- * @param val   double result
- * @return      number of bytes used in string
- */
-size_t strToDouble(const char * str, double * val) {
-    char * endptr;
-    *val = strtod(str, &endptr);
-    return endptr - str;
+size_t strToFloat(const char * str, size_t len, float * val) {
+    double tmp;
+    /* FLT_MAX + 1/2 ulp, smaller values round to FLT_MAX */
+    double overflow = (double) FLT_MAX + ldexp(1.0, FLT_MAX_EXP - FLT_MANT_DIG - 1);
+    size_t result = strToDouble(str, len, &tmp);
+    if (fabs(tmp) >= overflow) {
+        tmp = tmp > 0 ? HUGE_VAL : -HUGE_VAL;
+    } else if (fabs(tmp) > FLT_MAX) {
+        tmp = tmp > 0 ? FLT_MAX : -FLT_MAX;
+    }
+    *val = (float) tmp;
+    return result;
 }
 
 /**
@@ -366,42 +541,42 @@ scpi_bool_t compareStr(const char * str1, size_t len1, const char * str2, size_t
  * @param len1
  * @param str2
  * @param len2
- * @return TRUE if strings match
+ * @return MATCH_OK if strings match, MATCH_SUFFIX_OUT_OF_RANGE if the number
+ *         does not fit int32_t, MATCH_NONE otherwise
  */
-scpi_bool_t compareStrAndNum(const char * str1, size_t len1, const char * str2, size_t len2, int32_t * num) {
-    scpi_bool_t result = FALSE;
+match_result_t compareStrAndNum(const char * str1, size_t len1, const char * str2, size_t len2, int32_t * num) {
+    match_result_t result = MATCH_NONE;
     size_t i;
+    int32_t tmpNum = 0;
 
     if (len2 < len1) {
-        return FALSE;
+        return MATCH_NONE;
     }
 
     if (SCPIDEFINE_strncasecmp(str1, str2, len1) == 0) {
-        result = TRUE;
+        result = MATCH_OK;
 
-        if (num) {
-            if (len1 == len2) {
-                /* *num = 1; */
+        for (i = len1; i < len2; i++) {
+            if (!isdigit((int) str2[i])) {
+                return MATCH_NONE;
+            }
+            if (tmpNum > (0x7FFFFFFFL - (str2[i] - '0')) / 10) {
+                result = MATCH_SUFFIX_OUT_OF_RANGE;
             } else {
-                int32_t tmpNum;
-                i = len1 + strBaseToInt32(str2 + len1, &tmpNum, 10);
-                if (i != len2) {
-                    result = FALSE;
-                } else {
-                    *num = tmpNum;
-                }
+                tmpNum = tmpNum * 10 + (str2[i] - '0');
             }
-        } else {
-            for (i = len1; i < len2; i++) {
-                if (!isdigit((int) str2[i])) {
-                    result = FALSE;
-                    break;
-                }
-            }
+        }
+        if ((result == MATCH_OK) && num && len1 != len2) {
+            *num = tmpNum;
         }
     }
 
     return result;
+}
+
+/* IEEE 488.2 7.4.1.2 */
+scpi_bool_t isWhiteSpace(int c) {
+    return (c >= 0 && c <= 0x20 && c != '\n') ? TRUE : FALSE;
 }
 
 /**
@@ -413,7 +588,7 @@ scpi_bool_t compareStrAndNum(const char * str1, size_t len1, const char * str2, 
 size_t skipWhitespace(const char * cmd, size_t len) {
     size_t i;
     for (i = 0; i < len; i++) {
-        if (!isspace((unsigned char) cmd[i])) {
+        if (!isWhiteSpace(cmd[i])) {
             return i;
         }
     }
@@ -477,24 +652,28 @@ static size_t cmdSeparatorPos(const char * cmd, size_t len) {
  * @param pattern_len
  * @param str
  * @param str_len
- * @return
+ * @return result of compareStrAndNum for numeric patterns, MATCH_OK or MATCH_NONE otherwise
  */
-scpi_bool_t matchPattern(const char * pattern, size_t pattern_len, const char * str, size_t str_len, int32_t * num) {
+match_result_t matchPattern(const char * pattern, size_t pattern_len, const char * str, size_t str_len, int32_t * num) {
     int pattern_sep_pos_short;
 
     if ((pattern_len > 0) && pattern[pattern_len - 1] == '#') {
         size_t new_pattern_len = pattern_len - 1;
+        match_result_t result;
 
         pattern_sep_pos_short = patternSeparatorShortPos(pattern, new_pattern_len);
 
-        return compareStrAndNum(pattern, new_pattern_len, str, str_len, num) ||
-                compareStrAndNum(pattern, pattern_sep_pos_short, str, str_len, num);
+        result = compareStrAndNum(pattern, new_pattern_len, str, str_len, num);
+        if (result == MATCH_NONE) {
+            result = compareStrAndNum(pattern, pattern_sep_pos_short, str, str_len, num);
+        }
+        return result;
     } else {
 
         pattern_sep_pos_short = patternSeparatorShortPos(pattern, pattern_len);
 
-        return compareStr(pattern, pattern_len, str, str_len) ||
-                compareStr(pattern, pattern_sep_pos_short, str, str_len);
+        return (compareStr(pattern, pattern_len, str, str_len) ||
+                compareStr(pattern, pattern_sep_pos_short, str, str_len)) ? MATCH_OK : MATCH_NONE;
     }
 }
 
@@ -503,13 +682,16 @@ scpi_bool_t matchPattern(const char * pattern, size_t pattern_len, const char * 
  * @param pattern eg. [:MEASure]:VOLTage:DC?
  * @param cmd - command
  * @param len - max search length
- * @return TRUE if pattern matches, FALSE otherwise
+ * @return MATCH_OK if pattern matches, MATCH_SUFFIX_OUT_OF_RANGE if it matches
+ *         except a numeric suffix out of range, MATCH_NONE otherwise
  */
-scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int32_t *numbers, size_t numbers_len, int32_t default_value) {
+match_result_t matchCommand(const char * pattern, const char * cmd, size_t len, int32_t *numbers, size_t numbers_len, int32_t default_value) {
 #define SKIP_PATTERN(n) do {pattern_ptr += (n);  pattern_len -= (n);} while(0)
 #define SKIP_CMD(n) do {cmd_ptr += (n);  cmd_len -= (n);} while(0)
 
-    scpi_bool_t result = FALSE;
+    match_result_t result = MATCH_NONE;
+    match_result_t suffix = MATCH_OK;
+    match_result_t match;
     int brackets = 0;
     int cmd_sep_pos = 0;
 
@@ -523,12 +705,12 @@ scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int
     size_t cmd_len = SCPIDEFINE_strnlen(cmd, len);
 
     /* both commands are query commands? */
-    if (pattern_ptr[pattern_len - 1] == '?') {
-        if (cmd_ptr[cmd_len - 1] == '?') {
+    if (pattern_len > 0 && pattern_ptr[pattern_len - 1] == '?') {
+        if (cmd_len > 0 && cmd_ptr[cmd_len - 1] == '?') {
             cmd_len -= 1;
             pattern_len -= 1;
         } else {
-            return FALSE;
+            return MATCH_NONE;
         }
     }
 
@@ -541,13 +723,13 @@ scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int
         SKIP_PATTERN(1);
     }
 
-    if (cmd_ptr[0] == ':') {
+    if (cmd_len > 0 && cmd_ptr[0] == ':') {
         /* handle errornouse ":*IDN?" */
         if (cmd_len >= 2) {
             if (cmd_ptr[1] != '*') {
                 SKIP_CMD(1);
             } else {
-                return FALSE;
+                return MATCH_NONE;
             }
         }
     }
@@ -569,10 +751,14 @@ scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int
             number_ptr = NULL;
         }
 
-        if (matchPattern(pattern_ptr, pattern_sep_pos, cmd_ptr, cmd_sep_pos, number_ptr)) {
+        match = matchPattern(pattern_ptr, pattern_sep_pos, cmd_ptr, cmd_sep_pos, number_ptr);
+        if (match != MATCH_NONE) {
+            if (match == MATCH_SUFFIX_OUT_OF_RANGE) {
+                suffix = match;
+            }
             SKIP_PATTERN(pattern_sep_pos);
             SKIP_CMD(cmd_sep_pos);
-            result = TRUE;
+            result = MATCH_OK;
 
             /* command is complete */
             if ((pattern_len == 0) && (cmd_len == 0)) {
@@ -581,15 +767,21 @@ scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int
 
             /* pattern complete, but command not */
             if ((pattern_len == 0) && (cmd_len > 0)) {
-                result = FALSE;
+                result = MATCH_NONE;
                 break;
             }
 
             /* command complete, but pattern not */
             if (cmd_len == 0) {
                 /* verify all subsequent pattern parts are also optional */
-                while (pattern_len) {
+                while (pattern_len > 0) {
                     pattern_sep_pos = patternSeparatorPos(pattern_ptr, pattern_len);
+                    if ((pattern_sep_pos > 0) && (pattern_ptr[pattern_sep_pos - 1] == '#')) {
+                        if (numbers && (numbers_idx < numbers_len)) {
+                            numbers[numbers_idx] = default_value;
+                        }
+                        numbers_idx++;
+                    }
                     switch (pattern_ptr[pattern_sep_pos]) {
                         case '[':
                             brackets++;
@@ -610,7 +802,7 @@ scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int
                     }
                 }
                 if (pattern_len != 0) {
-                    result = FALSE;
+                    result = MATCH_NONE;
                 }
                 break; /* exist optional keyword, command is complete */
             }
@@ -628,14 +820,14 @@ scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int
                 SKIP_PATTERN(2); /* for skip '[' in "[:" */
                 SKIP_CMD(1);
                 brackets++;
-            } else if ((pattern_len > 1)
+            } else if ((pattern_len > 1) && (brackets > 0)
                     && (pattern_ptr[1] == cmd_ptr[0])
                     && (pattern_ptr[0] == ']')
                     && (pattern_ptr[1] == ':')) {
                 SKIP_PATTERN(2); /* for skip ']' in "]:" */
                 SKIP_CMD(1);
                 brackets--;
-            } else if ((pattern_len > 2)
+            } else if ((pattern_len > 2) && (brackets > 0)
                     && (pattern_ptr[2] == cmd_ptr[0])
                     && (pattern_ptr[0] == ']')
                     && (pattern_ptr[1] == '[')
@@ -645,28 +837,28 @@ scpi_bool_t matchCommand(const char * pattern, const char * cmd, size_t len, int
                 /* brackets++; */
                 /* brackets--; */
             } else {
-                result = FALSE;
+                result = MATCH_NONE;
                 break;
             }
         } else {
             SKIP_PATTERN(pattern_sep_pos);
-            if ((pattern_ptr[0] == ']') && (pattern_ptr[1] == ':')) {
+            if ((brackets > 0) && (pattern_ptr[0] == ']') && (pattern_ptr[1] == ':')) {
                 SKIP_PATTERN(2); /* for skip ']' in "]:" , pattern_ptr continue, while cmd_ptr remain unchanged */
                 brackets--;
-            } else if ((pattern_len > 2) && (pattern_ptr[0] == ']')
+            } else if ((pattern_len > 2) && (brackets > 0) && (pattern_ptr[0] == ']')
                     && (pattern_ptr[1] == '[')
                     && (pattern_ptr[2] == ':')) {
                 SKIP_PATTERN(3); /* for skip ']' in "][:" , pattern_ptr continue, while cmd_ptr remain unchanged */
                 /* brackets++; */
                 /* brackets--; */
             } else {
-                result = FALSE;
+                result = MATCH_NONE;
                 break;
             }
         }
     }
 
-    return result;
+    return ((result == MATCH_OK) && (brackets == 0)) ? suffix : MATCH_NONE;
 #undef SKIP_PATTERN
 #undef SKIP_CMD
 }
@@ -802,7 +994,7 @@ char * scpiheap_strndup(scpi_error_info_heap_t * heap, const char *s, size_t n) 
         return NULL;
     }
 
-    if (*s == '\0') {
+    if (*s == '\0' || n == 0) {
         return NULL;
     }
 
@@ -815,14 +1007,17 @@ char * scpiheap_strndup(scpi_error_info_heap_t * heap, const char *s, size_t n) 
     size_t rem = heap->size - (&heap->data[heap->wr] - heap->data);
 
     if (len >= rem) {
-        memcpy(&heap->data[heap->wr], s, rem);
+        size_t part = len - 1 < rem ? len - 1 : rem;
+        memcpy(&heap->data[heap->wr], s, part);
         len = len - rem;
-        ptrs += rem;
+        ptrs += part;
         heap->wr = 0;
         heap->count -= rem;
     }
 
-    memcpy(&heap->data[heap->wr], ptrs, len);
+    if (len > 0) {
+        memcpy(&heap->data[heap->wr], ptrs, len - 1);
+    }
     heap->wr += len;
     heap->count -= len;
 
@@ -855,11 +1050,11 @@ scpi_bool_t scpiheap_get_parts(scpi_error_info_heap_t * heap, const char * s, si
 
     *len1 = 0;
     size_t rem = heap->size - (s - heap->data);
-    *len1 = strnlen(s, rem);
+    *len1 = SCPIDEFINE_strnlen(s, rem);
 
     if (&s[*len1 - 1] == &heap->data[heap->size - 1]) {
         *s2 = heap->data;
-        *len2 = strnlen(*s2, heap->size);
+        *len2 = SCPIDEFINE_strnlen(*s2, heap->size);
     } else {
         *s2 = NULL;
         *len2 = 0;
@@ -907,103 +1102,56 @@ void scpiheap_free(scpi_error_info_heap_t * heap, char * s, scpi_bool_t rollback
 
 #endif
 
-/*
- * Floating point to string conversion routines
- *
- * Copyright (C) 2002 Michael Ringgaard. All rights reserved.
- *
- * Redistribution and use in source and binary forms, with or without
- * modification, are permitted provided that the following conditions
- * are met:
- *
- * 1. Redistributions of source code must retain the above copyright
- *    notice, this list of conditions and the following disclaimer.
- * 2. Redistributions in binary form must reproduce the above copyright
- *    notice, this list of conditions and the following disclaimer in the
- *    documentation and/or other materials provided with the distribution.
- * 3. Neither the name of the project nor the names of its contributors
- *    may be used to endorse or promote products derived from this software
- *    without specific prior written permission.
- *
- * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
- * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
- * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
- * ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE
- * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
- * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
- * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
- * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
- * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
- * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
- * SUCH DAMAGE.
+static double scaleByPowerOfTen(double val, int exponent) {
+    while (exponent > 22) {
+        val *= powers_of_ten[22];
+        exponent -= 22;
+    }
+    while (exponent < -22) {
+        val /= powers_of_ten[22];
+        exponent += 22;
+    }
+    return exponent < 0 ? val / powers_of_ten[-exponent] : val * powers_of_ten[exponent];
+}
+
+/**
+ * Write prec significant digits of non-negative val to buf
+ * @return position of the decimal point relative to the first digit
  */
+static int toDecimalDigits(double val, int prec, char * buf) {
+    uint64_t digits;
+    uint64_t limit = 1;
+    int exponent;
+    int i;
 
-static char *scpi_ecvt(double arg, int ndigits, int *decpt, int *sign, char *buf, size_t bufsize) {
-    int r1, r2;
-    double fi, fj;
-    int w1, w2;
-
-    if (ndigits < 0) ndigits = 0;
-    if (ndigits >= (int) (bufsize - 1)) ndigits = bufsize - 2;
-
-    r2 = 0;
-    *sign = 0;
-    w1 = 0;
-    if (arg < 0) {
-        *sign = 1;
-        arg = -arg;
+    for (i = 0; i < prec; i++) {
+        limit *= 10;
     }
-    frexp(arg, &r1);
-    arg = modf(arg, &fi);
 
-    if (fi != 0) {
-        r1 = r1 * 308 / 1024 - ndigits;
-        w2 = bufsize;
-        while (r1 > 0) {
-            fj = modf(fi / 10, &fi);
-            r2++;
-            r1--;
-        }
-        while (fi != 0) {
-            fj = modf(fi / 10, &fi);
-            buf[--w2] = (int) ((fj + .03) * 10) + '0';
-            r2++;
-        }
-        while (w2 < (int) bufsize) buf[w1++] = buf[w2++];
-    } else if (arg > 0) {
-        while ((fj = arg * 10) < 1) {
-            arg = fj;
-            r2--;
+    if (val == 0) {
+        memset(buf, '0', prec);
+        buf[prec] = '\0';
+        return 0;
+    }
+
+    frexp(val, &exponent);
+    exponent = (int) floor((exponent - 1) * 0.30102999566398120);
+    digits = (uint64_t) (scaleByPowerOfTen(val, prec - 1 - exponent) + 0.5);
+    if (digits >= limit) {
+        exponent++;
+        digits = (uint64_t) (scaleByPowerOfTen(val, prec - 1 - exponent) + 0.5);
+        if (digits >= limit) {
+            digits /= 10;
+            exponent++;
         }
     }
-    w2 = ndigits;
-    *decpt = r2;
-    if (w2 < 0) {
-        buf[0] = '\0';
-        return buf;
+
+    for (i = prec - 1; i >= 0; i--) {
+        buf[i] = (char) ('0' + digits % 10);
+        digits /= 10;
     }
-    while (w1 <= w2 && w1 < (int) bufsize) {
-        arg *= 10;
-        arg = modf(arg, &fj);
-        buf[w1++] = (int) fj + '0';
-    }
-    if (w2 >= (int) bufsize) {
-        buf[bufsize - 1] = '\0';
-        return buf;
-    }
-    w1 = w2;
-    buf[w2] += 5;
-    while (buf[w2] > '9') {
-        buf[w2] = '0';
-        if (w2 > 0) {
-            ++buf[--w2];
-        } else {
-            buf[w2] = '1';
-            (*decpt)++;
-        }
-    }
-    buf[w1] = '\0';
-    return buf;
+    buf[prec] = '\0';
+    return exponent + 1;
 }
 
 #define SCPI_DTOSTRE_BUFFER_SIZE 32
@@ -1014,6 +1162,13 @@ char * SCPI_dtostre(double __val, char * __s, size_t __ssize, unsigned char __pr
     int sign = SCPIDEFINE_signbit(__val);
     char * s = buffer;
     int decpt;
+
+    if (__prec < 1) {
+        __prec = 1;
+    } else if (__prec > 15) {
+        __prec = 15;
+    }
+
     if (sign) {
         __val = -__val;
         s[0] = '-';
@@ -1039,7 +1194,7 @@ char * SCPI_dtostre(double __val, char * __s, size_t __ssize, unsigned char __pr
         return __s;
     }
 
-    scpi_ecvt(__val, __prec, &decpt, &sign, s, SCPI_DTOSTRE_BUFFER_SIZE - 1);
+    decpt = toDecimalDigits(__val, __prec, s);
     if (decpt > 1 && decpt <= __prec) {
         memmove(s + decpt + 1, s + decpt, __prec + 1 - decpt);
         s[decpt] = '.';
@@ -1056,7 +1211,7 @@ char * SCPI_dtostre(double __val, char * __s, size_t __ssize, unsigned char __pr
         decpt--;
     }
 
-    s = &s[__prec];
+    s = &s[strlen(s) - 1];
     while (s[0] == '0') {
         s[0] = 0;
         s--;
@@ -1068,7 +1223,7 @@ char * SCPI_dtostre(double __val, char * __s, size_t __ssize, unsigned char __pr
 
     if (decpt != 0) {
         s++;
-        s[0] = 'e';
+        s[0] = (__flags & SCPI_DTOSTRE_UPPERCASE) ? 'E' : 'e';
         s++;
         if (decpt != 0) {
             if (decpt > 0) {

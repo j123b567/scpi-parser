@@ -40,6 +40,7 @@
 #include <string.h>
 
 #include "lexer_private.h"
+#include "utils_private.h"
 #include "scpi/error.h"
 
 /**
@@ -48,10 +49,7 @@
  * @return 
  */
 static int isws(int c) {
-    if ((c == ' ') || (c == '\t')) {
-        return 1;
-    }
-    return 0;
+    return isWhiteSpace(c);
 }
 
 /**
@@ -171,6 +169,10 @@ static int isE(int c) {
 static int skipWs(lex_state_t * state) {
     int someSpace = 0;
     while (!iseos(state) && isws(state->pos[0])) {
+        /* CR LF is kept as program message terminator */
+        if (state->pos[0] == '\r' && state->pos + 1 < state->buffer + state->len && state->pos[1] == '\n') {
+            break;
+        }
         state->pos++;
         someSpace++;
     }
@@ -717,7 +719,7 @@ static int isNonzeroDigit(int c) {
  */
 int scpiLex_ArbitraryBlockProgramData(lex_state_t * state, scpi_token_t * token) {
     int i;
-    int arbitraryBlockLength = 0;
+    long arbitraryBlockLength = 0;
     const char * ptr = state->pos;
     int validData = -1;
     token->ptr = state->pos;
@@ -739,10 +741,10 @@ int scpiLex_ArbitraryBlockProgramData(lex_state_t * state, scpi_token_t * token)
             }
 
             if (i == 0) {
-                state->pos += arbitraryBlockLength;
-                if ((state->buffer + state->len) >= (state->pos)) {
-                    token->ptr = state->pos - arbitraryBlockLength;
-                    token->len = arbitraryBlockLength;
+                if ((state->buffer + state->len - state->pos) >= arbitraryBlockLength) {
+                    token->ptr = state->pos;
+                    token->len = (int) arbitraryBlockLength;
+                    state->pos += arbitraryBlockLength;
                     validData = 1;
                 } else {
                     validData = 0;
@@ -918,7 +920,9 @@ int scpiLex_SpecificCharacter(lex_state_t * state, scpi_token_t * token, char ch
 int scpiLex_NewLine(lex_state_t * state, scpi_token_t * token) {
     token->ptr = state->pos;
 
-    skipChr(state, '\r');
+    if (state->pos + 1 < state->buffer + state->len && state->pos[1] == '\n') {
+        skipChr(state, '\r');
+    }
     skipChr(state, '\n');
 
     token->len = state->pos - token->ptr;

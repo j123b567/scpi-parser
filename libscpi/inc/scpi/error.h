@@ -48,6 +48,7 @@ extern "C" {
     void SCPI_ErrorInit(scpi_t * context, scpi_error_t * data, int16_t size);
     void SCPI_ErrorClear(scpi_t * context);
     scpi_bool_t SCPI_ErrorPop(scpi_t * context, scpi_error_t * error);
+    void SCPI_ErrorFree(scpi_t * context, scpi_error_t * error);
     void SCPI_ErrorPushEx(scpi_t * context, int16_t err, char * info, size_t info_len);
     void SCPI_ErrorPush(scpi_t * context, int16_t err);
     int32_t SCPI_ErrorCount(scpi_t * context);
@@ -57,7 +58,8 @@ extern "C" {
     /* Using X-Macro technique to define everything once
      * http://en.wikipedia.org/wiki/X_Macro
      *
-     * X macro is for minimal set of errors for library itself
+     * X macro is for minimal set of errors: errors reported by the library itself
+     * and message exchange protocol errors (IEEE 488.2 6.5, SCPI-99 21.8.12)
      * XE macro is for full set of SCPI errors available to user application
      */
 #define LIST_OF_ERRORS \
@@ -74,16 +76,16 @@ extern "C" {
     XE(SCPI_ERROR_HEADER_SEPARATOR,             -111, "Header separator error")                       \
     XE(SCPI_ERROR_PRG_MNEMONIC_TOO_LONG,        -112, "Program mnemonic too long")                    \
     X(SCPI_ERROR_UNDEFINED_HEADER,              -113, "Undefined header")                             \
-    XE(SCPI_ERROR_HEADER_SUFFIX_OUTOFRANGE,     -114, "Header suffix out of range")                   \
+    X(SCPI_ERROR_HEADER_SUFFIX_OUTOFRANGE,      -114, "Header suffix out of range")                   \
     XE(SCPI_ERROR_UNEXP_NUM_OF_PARAMETER,       -115, "Unexpected number of parameters")              \
     XE(SCPI_ERROR_NUMERIC_DATA_ERROR,           -120, "Numeric data error")                           \
     XE(SCPI_ERROR_INVAL_CHAR_IN_NUMBER,         -121, "Invalid character in number")                  \
-    XE(SCPI_ERROR_EXPONENT_TOO_LONG,            -123, "Exponent too large")                           \
-    XE(SCPI_ERROR_TOO_MANY_DIGITS,              -124, "Too many digits")                              \
+    X(SCPI_ERROR_EXPONENT_TOO_LONG,             -123, "Exponent too large")                           \
+    X(SCPI_ERROR_TOO_MANY_DIGITS,               -124, "Too many digits")                              \
     XE(SCPI_ERROR_NUMERIC_DATA_NOT_ALLOWED,     -128, "Numeric data not allowed")                     \
     XE(SCPI_ERROR_SUFFIX_ERROR,                 -130, "Suffix error")                                 \
     X(SCPI_ERROR_INVALID_SUFFIX,                -131, "Invalid suffix")                               \
-    XE(SCPI_ERROR_SUFFIX_TOO_LONG,              -134, "Suffix too long")                              \
+    X(SCPI_ERROR_SUFFIX_TOO_LONG,               -134, "Suffix too long")                              \
     X(SCPI_ERROR_SUFFIX_NOT_ALLOWED,            -138, "Suffix not allowed")                           \
     XE(SCPI_ERROR_CHARACTER_DATA_ERROR,         -140, "Character data error")                         \
     XE(SCPI_ERROR_INVAL_CHARACTER_DATA,         -141, "Invalid character data")                       \
@@ -114,8 +116,8 @@ extern "C" {
     XE(SCPI_ERROR_ARM_DEADLOCK,                 -215, "Arm deadlock")                                 \
     XE(SCPI_ERROR_PARAMETER_ERROR,              -220, "Parameter error")                              \
     XE(SCPI_ERROR_SETTINGS_CONFLICT,            -221, "Settings conflict")                            \
-    XE(SCPI_ERROR_DATA_OUT_OF_RANGE,            -222, "Data out of range")                            \
-    XE(SCPI_ERROR_TOO_MUCH_DATA,                -223, "Too much data")                                \
+    X(SCPI_ERROR_DATA_OUT_OF_RANGE,             -222, "Data out of range")                            \
+    X(SCPI_ERROR_TOO_MUCH_DATA,                 -223, "Too much data")                                \
     X(SCPI_ERROR_ILLEGAL_PARAMETER_VALUE,       -224, "Illegal parameter value")                      \
     XE(SCPI_ERROR_OUT_OF_MEMORY_FOR_REQ_OP,     -225, "Out of memory")                                \
     XE(SCPI_ERROR_LISTS_NOT_SAME_LENGTH,        -226, "Lists not same length")                        \
@@ -173,11 +175,11 @@ extern "C" {
     XE(SCPI_ERROR_FRAMING_ERROR_IN_CMD_MSG,     -362, "Framing error in program message")             \
     X(SCPI_ERROR_INPUT_BUFFER_OVERRUN,          -363, "Input buffer overrun")                         \
     XE(SCPI_ERROR_TIME_OUT,                     -365, "Time out error")                               \
-    XE(SCPI_ERROR_QUERY_ERROR,                  -400, "Query error")                                  \
-    XE(SCPI_ERROR_QUERY_INTERRUPTED,            -410, "Query INTERRUPTED")                            \
-    XE(SCPI_ERROR_QUERY_UNTERMINATED,           -420, "Query UNTERMINATED")                           \
-    XE(SCPI_ERROR_QUERY_DEADLOCKED,             -430, "Query DEADLOCKED")                             \
-    XE(SCPI_ERROR_QUERY_UNTERM_INDEF_RESP,      -440, "Query UNTERMINATED after indefinite response") \
+    X(SCPI_ERROR_QUERY_ERROR,                   -400, "Query error")                                  \
+    X(SCPI_ERROR_QUERY_INTERRUPTED,             -410, "Query INTERRUPTED")                            \
+    X(SCPI_ERROR_QUERY_UNTERMINATED,            -420, "Query UNTERMINATED")                           \
+    X(SCPI_ERROR_QUERY_DEADLOCKED,              -430, "Query DEADLOCKED")                             \
+    X(SCPI_ERROR_QUERY_UNTERM_INDEF_RESP,       -440, "Query UNTERMINATED after indefinite response") \
     XE(SCPI_ERROR_POWER_ON,                     -500, "Power on")                                     \
     XE(SCPI_ERROR_USER_REQUEST,                 -600, "User request")                                 \
     XE(SCPI_ERROR_REQUEST_CONTROL,              -700, "Request control")                              \

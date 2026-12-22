@@ -157,6 +157,8 @@ extern "C" {
         scpi_reg_name_t condition;
         scpi_reg_name_t ptfilt;
         scpi_reg_name_t ntfilt;
+        /* The summary is written as a level, so parent_reg must be the Status
+         * Byte or a condition register (IEEE 488.2 11.4.2.1.1) */
         scpi_reg_name_t parent_reg;
         scpi_reg_val_t parent_bit;
     };
@@ -196,6 +198,8 @@ extern "C" {
     };
     typedef struct _scpi_const_buffer_t scpi_const_buffer_t;
 
+    /* The library does not model the MAV bit (IEEE 488.2 11.2.1.2). An interface
+     * with an output queue sets and clears it. */
     typedef size_t(*scpi_write_t)(scpi_t * context, const char * data, size_t len);
     typedef scpi_result_t(*scpi_write_control_t)(scpi_t * context, scpi_ctrl_name_t ctrl, scpi_reg_val_t val);
     typedef int (*scpi_error_callback_t)(scpi_t * context, int_fast16_t error);
@@ -440,6 +444,7 @@ extern "C" {
         scpi_parser_state_t parser_state;
         const char * idn[4];
         size_t arbitrary_remaining;
+        scpi_bool_t input_overrun;
     };
 
     enum _scpi_array_format_t {

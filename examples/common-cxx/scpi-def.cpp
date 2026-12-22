@@ -48,12 +48,26 @@ static scpi_result_t DMM_MeasureVoltageDcQ(scpi_t * context) {
 
     /* read first parameter if present */
     if (!SCPI_ParamNumber(context, scpi_special_numbers_def, &param1, FALSE)) {
-        /* do something, if parameter not present */
+        if (SCPI_ParamErrorOccurred(context)) {
+            return SCPI_RES_ERR;
+        }
+        /* parameter not present, use default */
+        param1.special = TRUE;
+        param1.content.tag = SCPI_NUM_DEF;
+        param1.unit = SCPI_UNIT_NONE;
+        param1.base = 10;
     }
 
     /* read second paraeter if present */
     if (!SCPI_ParamNumber(context, scpi_special_numbers_def, &param2, FALSE)) {
-        /* do something, if parameter not present */
+        if (SCPI_ParamErrorOccurred(context)) {
+            return SCPI_RES_ERR;
+        }
+        /* parameter not present, use default */
+        param2.special = TRUE;
+        param2.content.tag = SCPI_NUM_DEF;
+        param2.unit = SCPI_UNIT_NONE;
+        param2.base = 10;
     }
 
 
@@ -76,12 +90,26 @@ static scpi_result_t DMM_MeasureVoltageAcQ(scpi_t * context) {
 
     /* read first parameter if present */
     if (!SCPI_ParamNumber(context, scpi_special_numbers_def, &param1, FALSE)) {
-        /* do something, if parameter not present */
+        if (SCPI_ParamErrorOccurred(context)) {
+            return SCPI_RES_ERR;
+        }
+        /* parameter not present, use default */
+        param1.special = TRUE;
+        param1.content.tag = SCPI_NUM_DEF;
+        param1.unit = SCPI_UNIT_NONE;
+        param1.base = 10;
     }
 
     /* read second paraeter if present */
     if (!SCPI_ParamNumber(context, scpi_special_numbers_def, &param2, FALSE)) {
-        /* do something, if parameter not present */
+        if (SCPI_ParamErrorOccurred(context)) {
+            return SCPI_RES_ERR;
+        }
+        /* parameter not present, use default */
+        param2.special = TRUE;
+        param2.content.tag = SCPI_NUM_DEF;
+        param2.unit = SCPI_UNIT_NONE;
+        param2.base = 10;
     }
 
 
@@ -108,7 +136,11 @@ static scpi_result_t DMM_ConfigureVoltageDc(scpi_t * context) {
 
     /* read second paraeter if present */
     if (!SCPI_ParamDouble(context, &param2, FALSE)) {
-        /* do something, if parameter not present */
+        if (SCPI_ParamErrorOccurred(context)) {
+            return SCPI_RES_ERR;
+        }
+        /* parameter not present, use default */
+        param2 = 0;
     }
 
     fprintf(stderr, "\tP1=%lf\r\n", param1);
@@ -150,7 +182,7 @@ static scpi_result_t TEST_ChoiceQ(scpi_t * context) {
     SCPI_ChoiceToName(trigger_source, param, &name);
     fprintf(stderr, "\tP1=%s (%ld)\r\n", name, (long int) param);
 
-    SCPI_ResultInt32(context, param);
+    SCPI_ResultChoice(context, trigger_source, param);
 
     return SCPI_RES_OK;
 }
@@ -169,9 +201,13 @@ static scpi_result_t TEST_Text(scpi_t * context) {
     char buffer[100];
     size_t copy_len;
 
-    if (!SCPI_ParamCopyText(context, buffer, sizeof (buffer), &copy_len, FALSE)) {
-        buffer[0] = '\0';
+    if (!SCPI_ParamCopyText(context, buffer, sizeof (buffer) - 1, &copy_len, FALSE)) {
+        if (SCPI_ParamErrorOccurred(context)) {
+            return SCPI_RES_ERR;
+        }
+        copy_len = 0;
     }
+    buffer[copy_len] = '\0';
 
     fprintf(stderr, "TEXT: ***%s***\r\n", buffer);
 
@@ -234,7 +270,10 @@ static scpi_result_t TEST_Chanlst(scpi_t *context) {
             chanlst_idx = 0; /* call first index */
             arr_idx = 0; /* set arr_idx to 0 */
             do { /* if valid, iterate over channel_list_param index while res == valid (do-while cause we have to do it once) */
-                res = SCPI_ExprChannelListEntry(context, &channel_list_param, chanlst_idx, &is_range, values_from, values_to, 4, &dimensions);
+                res = SCPI_ExprChannelListEntry(context, &channel_list_param, chanlst_idx, &is_range, values_from, values_to, MAXDIM, &dimensions);
+                if (res != SCPI_EXPR_OK) {
+                    return SCPI_RES_ERR;
+                }
                 if (is_range == FALSE) { /* still can have multiple dimensions */
                     if (dimensions == 1) {
                         /* here we have our values
@@ -258,6 +297,9 @@ static scpi_result_t TEST_Chanlst(scpi_t *context) {
                         return SCPI_RES_ERR;
                     }
                 } else if (is_range == TRUE) {
+                    if (dimensions != 1 && dimensions != 2) {
+                        return SCPI_RES_ERR;
+                    }
                     if (values_from[0] > values_to[0]) {
                         dir_row = -1; /* we have to decrement from values_from */
                     } else { /* if (values_from[0] < values_to[0]) */
@@ -319,7 +361,7 @@ static scpi_result_t TEST_Chanlst(scpi_t *context) {
                 }
                 /* increase index */
                 chanlst_idx++;
-            } while (SCPI_EXPR_OK == SCPI_ExprChannelListEntry(context, &channel_list_param, chanlst_idx, &is_range, values_from, values_to, 4, &dimensions));
+            } while (SCPI_EXPR_OK == SCPI_ExprChannelListEntry(context, &channel_list_param, chanlst_idx, &is_range, values_from, values_to, MAXDIM, &dimensions));
             /* while checks, whether incremented index is valid */
         }
         /* do something at the end if needed */
@@ -374,14 +416,13 @@ const scpi_command_t scpi_commands[] = {
     {"SYSTem:ERRor:COUNt?", SCPI_SystemErrorCountQ, 0},
     {"SYSTem:VERSion?", SCPI_SystemVersionQ, 0},
 
-    //{"STATus:OPERation?", scpi_stub_callback, 0},
-    //{"STATus:OPERation:EVENt?", scpi_stub_callback, 0},
-    //{"STATus:OPERation:CONDition?", scpi_stub_callback, 0},
-    //{"STATus:OPERation:ENABle", scpi_stub_callback, 0},
-    //{"STATus:OPERation:ENABle?", scpi_stub_callback, 0},
+    {"STATus:OPERation[:EVENt]?", SCPI_StatusOperationEventQ, 0},
+    {"STATus:OPERation:CONDition?", SCPI_StatusOperationConditionQ, 0},
+    {"STATus:OPERation:ENABle", SCPI_StatusOperationEnable, 0},
+    {"STATus:OPERation:ENABle?", SCPI_StatusOperationEnableQ, 0},
 
     {"STATus:QUEStionable[:EVENt]?", SCPI_StatusQuestionableEventQ, 0},
-    //{"STATus:QUEStionable:CONDition?", scpi_stub_callback, 0},
+    {"STATus:QUEStionable:CONDition?", SCPI_StatusQuestionableConditionQ, 0},
     {"STATus:QUEStionable:ENABle", SCPI_StatusQuestionableEnable, 0},
     {"STATus:QUEStionable:ENABle?", SCPI_StatusQuestionableEnableQ, 0},
 

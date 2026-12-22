@@ -40,6 +40,11 @@
 
 #include "lexer_private.h"
 
+static void skipWhiteSpace(lex_state_t * state) {
+    scpi_token_t token;
+    scpiLex_WhiteSpace(state, &token);
+}
+
 /**
  * Parse one range or single value
  * @param state lexer state
@@ -51,10 +56,14 @@
  *         SCPI_EXPR_NO_MORE - no more data
  */
 static scpi_expr_result_t numericRange(lex_state_t * state, scpi_bool_t * isRange, scpi_token_t * valueFrom, scpi_token_t * valueTo) {
+    skipWhiteSpace(state);
     if (scpiLex_DecimalNumericProgramData(state, valueFrom)) {
+        skipWhiteSpace(state);
         if (scpiLex_Colon(state, valueTo)) {
             *isRange = TRUE;
+            skipWhiteSpace(state);
             if (scpiLex_DecimalNumericProgramData(state, valueTo)) {
+                skipWhiteSpace(state);
                 return SCPI_EXPR_OK;
             } else {
                 return SCPI_EXPR_ERROR;
@@ -70,6 +79,7 @@ static scpi_expr_result_t numericRange(lex_state_t * state, scpi_bool_t * isRang
 
 /**
  * Parse entry on specified position
+ * The whole expression is validated regardless of index
  * @param context scpi context
  * @param param input parameter
  * @param index index of position (start from 0)
@@ -85,8 +95,11 @@ scpi_expr_result_t SCPI_ExprNumericListEntry(scpi_t * context, scpi_parameter_t 
     lex_state_t lex;
     int i;
     scpi_expr_result_t res = SCPI_EXPR_OK;
+    scpi_bool_t range;
+    scpi_token_t from;
+    scpi_token_t to;
 
-    if (!isRange || !valueFrom || !valueTo || !param) {
+    if (index < 0 || !isRange || !valueFrom || !valueTo || !param) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
         return SCPI_EXPR_ERROR;
     }
@@ -100,16 +113,26 @@ scpi_expr_result_t SCPI_ExprNumericListEntry(scpi_t * context, scpi_parameter_t 
     lex.pos = lex.buffer;
     lex.len = param->len - 2;
 
-    for (i = 0; i <= index; i++) {
-        res = numericRange(&lex, isRange, valueFrom, valueTo);
+    /* whole expression is checked regardless of index */
+    for (i = 0;; i++) {
+        if (i == index) {
+            res = numericRange(&lex, isRange, valueFrom, valueTo);
+        } else {
+            res = numericRange(&lex, &range, &from, &to);
+        }
+        if (res == SCPI_EXPR_NO_MORE && (i > 0 || !scpiLex_IsEos(&lex))) {
+            res = SCPI_EXPR_ERROR;
+        }
         if (res != SCPI_EXPR_OK) {
             break;
         }
-        if (i != index) {
-            if (!scpiLex_Comma(&lex, valueFrom)) {
-                res = scpiLex_IsEos(&lex) ? SCPI_EXPR_NO_MORE : SCPI_EXPR_ERROR;
-                break;
+        if (!scpiLex_Comma(&lex, &from)) {
+            if (!scpiLex_IsEos(&lex)) {
+                res = SCPI_EXPR_ERROR;
+            } else if (i < index) {
+                res = SCPI_EXPR_NO_MORE;
             }
+            break;
         }
     }
 
@@ -141,9 +164,9 @@ scpi_expr_result_t SCPI_ExprNumericListEntryInt(scpi_t * context, scpi_parameter
     res = SCPI_ExprNumericListEntry(context, param, index, &range, &paramFrom, &paramTo);
     if (res == SCPI_EXPR_OK) {
         *isRange = range;
-        SCPI_ParamToInt32(context, &paramFrom, valueFrom);
-        if (range) {
-            SCPI_ParamToInt32(context, &paramTo, valueTo);
+        if (!SCPI_ParamToInt32(context, &paramFrom, valueFrom)
+                || (range && !SCPI_ParamToInt32(context, &paramTo, valueTo))) {
+            res = SCPI_EXPR_ERROR;
         }
     }
 
@@ -172,9 +195,9 @@ scpi_expr_result_t SCPI_ExprNumericListEntryDouble(scpi_t * context, scpi_parame
     res = SCPI_ExprNumericListEntry(context, param, index, &range, &paramFrom, &paramTo);
     if (res == SCPI_EXPR_OK) {
         *isRange = range;
-        SCPI_ParamToDouble(context, &paramFrom, valueFrom);
-        if (range) {
-            SCPI_ParamToDouble(context, &paramTo, valueTo);
+        if (!SCPI_ParamToDouble(context, &paramFrom, valueFrom)
+                || (range && !SCPI_ParamToDouble(context, &paramTo, valueTo))) {
+            res = SCPI_EXPR_ERROR;
         }
     }
 
@@ -188,17 +211,22 @@ scpi_expr_result_t SCPI_ExprNumericListEntryDouble(scpi_t * context, scpi_parame
  * @param values range values
  * @param length length of values array
  * @param dimensions real number of dimensions
+ * @return SCPI_EXPR_OK, SCPI_EXPR_NO_MORE if there is no number (no error pushed),
+ *         SCPI_EXPR_ERROR after an error was pushed
  */
 static scpi_expr_result_t channelSpec(scpi_t * context, lex_state_t * state, int32_t * values, size_t length, size_t * dimensions) {
     scpi_parameter_t param;
     size_t i = 0;
+    skipWhiteSpace(state);
     while (scpiLex_DecimalNumericProgramData(state, &param)) {
-        if (i < length) {
-            SCPI_ParamToInt32(context, &param, &values[i]);
+        if (i < length && !SCPI_ParamToInt32(context, &param, &values[i])) {
+            return SCPI_EXPR_ERROR;
         }
 
+        skipWhiteSpace(state);
         if (scpiLex_SpecificCharacter(state, &param, '!')) {
             i++;
+            skipWhiteSpace(state);
         } else {
             *dimensions = i + 1;
             return SCPI_EXPR_OK;
@@ -209,6 +237,7 @@ static scpi_expr_result_t channelSpec(scpi_t * context, lex_state_t * state, int
         return SCPI_EXPR_NO_MORE;
     } else {
         /* there was at least one number followed by !, but after ! was not another number */
+        SCPI_ErrorPush(context, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
         return SCPI_EXPR_ERROR;
     }
 }
@@ -222,6 +251,7 @@ static scpi_expr_result_t channelSpec(scpi_t * context, lex_state_t * state, int
  * @param valuesTo return array of values to
  * @param length length of values arrays
  * @param dimensions real number of dimensions
+ * @return SCPI_EXPR_OK or SCPI_EXPR_ERROR after an error was pushed
  */
 static scpi_expr_result_t channelRange(scpi_t * context, lex_state_t * state, scpi_bool_t * isRange, int32_t * valuesFrom, int32_t * valuesTo, size_t length, size_t * dimensions) {
     scpi_token_t token;
@@ -234,10 +264,11 @@ static scpi_expr_result_t channelRange(scpi_t * context, lex_state_t * state, sc
         if (scpiLex_Colon(state, &token)) {
             *isRange = TRUE;
             err = channelSpec(context, state, valuesTo, length, &toDimensions);
-            if (err != SCPI_EXPR_OK) {
+            if (err == SCPI_EXPR_ERROR) {
                 return SCPI_EXPR_ERROR;
             }
-            if (fromDimensions != toDimensions) {
+            if ((err == SCPI_EXPR_NO_MORE) || (fromDimensions != toDimensions)) {
+                SCPI_ErrorPush(context, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
                 return SCPI_EXPR_ERROR;
             }
             *dimensions = fromDimensions;
@@ -247,6 +278,7 @@ static scpi_expr_result_t channelRange(scpi_t * context, lex_state_t * state, sc
             return SCPI_EXPR_OK;
         }
     } else if (err == SCPI_EXPR_NO_MORE) {
+        SCPI_ErrorPush(context, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
         err = SCPI_EXPR_ERROR;
     }
 
@@ -255,6 +287,7 @@ static scpi_expr_result_t channelRange(scpi_t * context, lex_state_t * state, sc
 
 /**
  * Parse one list entry at specific position e.g. "1!2:5!6"
+ * The whole expression is validated regardless of index
  * @param context
  * @param param
  * @param index
@@ -269,8 +302,10 @@ scpi_expr_result_t SCPI_ExprChannelListEntry(scpi_t * context, scpi_parameter_t 
     int i;
     scpi_expr_result_t res = SCPI_EXPR_OK;
     scpi_token_t token;
+    scpi_bool_t range;
+    size_t dims;
 
-    if (!isRange || !param || !dimensions || (length && (!valuesFrom || !valuesTo))) {
+    if (index < 0 || !isRange || !param || !dimensions || (length && (!valuesFrom || !valuesTo))) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
         return SCPI_EXPR_ERROR;
     }
@@ -285,32 +320,32 @@ scpi_expr_result_t SCPI_ExprChannelListEntry(scpi_t * context, scpi_parameter_t 
     lex.len = param->len - 2;
 
     /* detect channel list expression */
+    skipWhiteSpace(&lex);
     if (!scpiLex_SpecificCharacter(&lex, &token, '@')) {
         SCPI_ErrorPush(context, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
         return SCPI_EXPR_ERROR;
     }
 
-    for (i = 0; i <= index; i++) {
-        res = channelRange(context, &lex, isRange, valuesFrom, valuesTo, (i == index) ? length : 0, dimensions);
+    /* whole expression is checked regardless of index */
+    for (i = 0;; i++) {
+        if (i == index) {
+            res = channelRange(context, &lex, isRange, valuesFrom, valuesTo, length, dimensions);
+        } else {
+            res = channelRange(context, &lex, &range, NULL, NULL, 0, &dims);
+        }
         if (res != SCPI_EXPR_OK) {
             break;
         }
-        if (i != index) {
-            if (!scpiLex_Comma(&lex, &token)) {
-                res = scpiLex_IsEos(&lex) ? SCPI_EXPR_NO_MORE : SCPI_EXPR_ERROR;
-                break;
+        if (!scpiLex_Comma(&lex, &token)) {
+            if (!scpiLex_IsEos(&lex)) {
+                SCPI_ErrorPush(context, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
+                res = SCPI_EXPR_ERROR;
+            } else if (i < index) {
+                res = SCPI_EXPR_NO_MORE;
             }
+            break;
         }
     }
 
-    if (res == SCPI_EXPR_ERROR) {
-        SCPI_ErrorPush(context, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
-    }
-    if (res == SCPI_EXPR_NO_MORE) {
-        if (!scpiLex_IsEos(&lex)) {
-            res = SCPI_EXPR_ERROR;
-            SCPI_ErrorPush(context, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
-        }
-    }
     return res;
 }

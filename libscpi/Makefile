@@ -53,7 +53,14 @@ TESTS = $(addprefix $(TESTDIR)/, \
 TESTS_OBJS = $(TESTS:.c=.o)
 TESTS_BINS = $(TESTS_OBJS:.o=.test)
 
-.PHONY: all clean static shared test install
+FUZZCC ?= clang
+FUZZCFLAGS ?= -g -O1 -fno-omit-frame-pointer -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined
+FUZZDIR = fuzz
+FUZZBIN = $(FUZZDIR)/fuzz_scpi
+FUZZWORKDIR = $(FUZZDIR)/work
+FUZZTIME ?= 60
+
+.PHONY: all clean static shared test install fuzz fuzz-run
 
 all: static shared
 
@@ -62,10 +69,20 @@ static: $(DISTDIR)/$(STATICLIB)
 shared: $(DISTDIR)/$(SHAREDLIBVER)
 
 clean:
-	$(RM) -r $(OBJDIR) $(DISTDIR) $(TESTS_BINS) $(TESTS_OBJS)
+	$(RM) -r $(OBJDIR) $(DISTDIR) $(TESTS_BINS) $(TESTS_OBJS) $(FUZZBIN)
 
 test: $(TESTS_BINS)
 	$(TESTS_BINS:.test=.test &&) true
+
+fuzz: $(FUZZBIN)
+
+fuzz-run: $(FUZZBIN)
+	mkdir -p $(FUZZWORKDIR)
+	$(FUZZBIN) -dict=$(FUZZDIR)/scpi.dict -max_len=512 -max_total_time=$(FUZZTIME) \
+		-artifact_prefix=$(FUZZWORKDIR)/ $(FUZZWORKDIR) $(FUZZDIR)/corpus
+
+$(FUZZBIN): $(FUZZDIR)/fuzz_scpi.c $(SRCS) $(HDRS)
+	$(FUZZCC) $(FUZZCFLAGS) $(CPPFLAGS) -Iinc -o $@ $(FUZZDIR)/fuzz_scpi.c $(SRCS) -lm
 
 install: $(DISTDIR)/$(STATICLIB) $(DISTDIR)/$(SHAREDLIBVER)
 	test -d $(PREFIX) || mkdir $(PREFIX)
@@ -95,7 +112,7 @@ $(DISTDIR)/$(STATICLIB): $(OBJS_STATIC) | $(DISTDIR)
 	$(AR) $(STATICLIBFLAGS) $(DISTDIR)/$(STATICLIB) $(OBJS_STATIC)
 
 $(DISTDIR)/$(SHAREDLIBVER): $(OBJS_SHARED) | $(DISTDIR)
-	$(CC) $(SHAREDLIBFLAGS) -o $(DISTDIR)/$(SHAREDLIBVER) $(OBJS_SHARED)
+	$(CC) $(SHAREDLIBFLAGS) -o $(DISTDIR)/$(SHAREDLIBVER) $(OBJS_SHARED) -lm
 
 $(TESTDIR)/%.o: $(TESTDIR)/%.c
 	$(CC) -c $(TESTCFLAGS) $(CPPFLAGS) -o $@ $<

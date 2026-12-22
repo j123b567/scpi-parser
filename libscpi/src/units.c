@@ -35,9 +35,11 @@
  *
  */
 
+#include <math.h>
 #include <string.h>
 #include "scpi/parser.h"
 #include "scpi/units.h"
+#include "scpi/constants.h"
 #include "utils_private.h"
 #include "scpi/utils.h"
 #include "scpi/error.h"
@@ -281,7 +283,7 @@ const scpi_choice_def_t scpi_special_numbers_def[] = {
     {/* name */ "DOWN", /* type */ SCPI_NUM_DOWN},
     {/* name */ "NAN", /* type */ SCPI_NUM_NAN},
     {/* name */ "INFinity", /* type */ SCPI_NUM_INF},
-    {/* name */ "NINF", /* type */ SCPI_NUM_NINF},
+    {/* name */ "NINFinity", /* type */ SCPI_NUM_NINF},
     {/* name */ "AUTO", /* type */ SCPI_NUM_AUTO},
     SCPI_CHOICE_LIST_END,
 };
@@ -349,6 +351,12 @@ static scpi_bool_t transformNumber(scpi_t * context, const char * unit, size_t l
         return TRUE;
     }
 
+    /* IEEE 488.2 7.7.3.4 */
+    if (len - s > 12) {
+        SCPI_ErrorPush(context, SCPI_ERROR_SUFFIX_TOO_LONG);
+        return FALSE;
+    }
+
     unitDef = translateUnit(context->units, unit + s, len - s);
 
     if (unitDef == NULL) {
@@ -365,7 +373,7 @@ static scpi_bool_t transformNumber(scpi_t * context, const char * unit, size_t l
 /**
  * Parse parameter as number, number with unit or special value (min, max, default, ...)
  * @param context
- * @param value return value
+ * @param value return value, unchanged if FALSE is returned
  * @param mandatory if the parameter is mandatory
  * @return
  */
@@ -375,6 +383,7 @@ scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special
     scpi_parameter_t param;
     scpi_bool_t result;
     int32_t tag;
+    scpi_number_t number;
 
     if (!value) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
@@ -398,8 +407,8 @@ scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special
         case SCPI_TOKEN_BINNUM:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
         case SCPI_TOKEN_PROGRAM_MNEMONIC:
-            value->unit = SCPI_UNIT_NONE;
-            value->special = FALSE;
+            number.unit = SCPI_UNIT_NONE;
+            number.special = FALSE;
             result = TRUE;
             break;
         default:
@@ -410,16 +419,16 @@ scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
         case SCPI_TOKEN_PROGRAM_MNEMONIC:
-            value->base = 10;
+            number.base = 10;
             break;
         case SCPI_TOKEN_BINNUM:
-            value->base = 2;
+            number.base = 2;
             break;
         case SCPI_TOKEN_HEXNUM:
-            value->base = 16;
+            number.base = 16;
             break;
         case SCPI_TOKEN_OCTNUM:
-            value->base = 8;
+            number.base = 8;
             break;
         default:
             break;
@@ -427,25 +436,23 @@ scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special
 
     switch (param.type) {
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA:
-            SCPI_ParamToDouble(context, &param, &(value->content.value));
-            break;
         case SCPI_TOKEN_HEXNUM:
-            SCPI_ParamToDouble(context, &param, &(value->content.value));
-            break;
         case SCPI_TOKEN_OCTNUM:
-            SCPI_ParamToDouble(context, &param, &(value->content.value));
-            break;
         case SCPI_TOKEN_BINNUM:
-            SCPI_ParamToDouble(context, &param, &(value->content.value));
+            result = SCPI_ParamToDouble(context, &param, &(number.content.value));
             break;
         case SCPI_TOKEN_DECIMAL_NUMERIC_PROGRAM_DATA_WITH_SUFFIX:
             scpiLex_DecimalNumericProgramData(&state, &token);
             scpiLex_WhiteSpace(&state, &token);
             scpiLex_SuffixProgramData(&state, &token);
 
-            SCPI_ParamToDouble(context, &param, &(value->content.value));
-
-            result = transformNumber(context, token.ptr, token.len, value);
+            result = SCPI_ParamToDouble(context, &param, &(number.content.value))
+                    && transformNumber(context, token.ptr, token.len, &number);
+            /* SCPI-99 7.2 */
+            if (result && (number.content.value > SCPI_STD_INFINITY || number.content.value < -SCPI_STD_INFINITY)) {
+                SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
+                result = FALSE;
+            }
             break;
         case SCPI_TOKEN_PROGRAM_MNEMONIC:
             scpiLex_WhiteSpace(&state, &token);
@@ -453,13 +460,19 @@ scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special
 
             /* convert string to special number type */
             result = SCPI_ParamToChoice(context, &token, special, &tag);
-
-            value->special = TRUE;
-            value->content.tag = tag;
+            if (result) {
+                number.special = TRUE;
+                number.content.tag = tag;
+            }
 
             break;
         default:
+            SCPI_ErrorPush(context, SCPI_ERROR_DATA_TYPE_ERROR);
             result = FALSE;
+    }
+
+    if (result) {
+        *value = number;
     }
 
     return result;
@@ -483,6 +496,16 @@ size_t SCPI_NumberToStr(scpi_t * context, const scpi_choice_def_t * special, scp
     }
 
     if (value->special) {
+        switch (value->content.tag) {
+            case SCPI_NUM_INF:
+                return SCPI_DoubleToStr(INFINITY, str, len);
+            case SCPI_NUM_NINF:
+                return SCPI_DoubleToStr(-INFINITY, str, len);
+            case SCPI_NUM_NAN:
+                return SCPI_DoubleToStr(NAN, str, len);
+            default:
+                break;
+        }
         if (SCPI_ChoiceToName(special, value->content.tag, &type)) {
             strncpy(str, type, len);
             result = SCPIDEFINE_strnlen(str, len - 1);
@@ -502,7 +525,7 @@ size_t SCPI_NumberToStr(scpi_t * context, const scpi_choice_def_t * special, scp
         if (unit) {
             strncat(str, " ", len - result);
             if (result + 2 < len) {
-                strncat(str, unit, len - result - 1);
+                strncat(str, unit, len - result - 2);
             }
             result = strlen(str);
         }

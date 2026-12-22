@@ -91,7 +91,7 @@ void SCPI_ErrorClear(scpi_t * context) {
 #if USE_DEVICE_DEPENDENT_ERROR_INFORMATION
     scpi_error_t error;
     while (fifo_remove(&context->error_queue, &error)) {
-        SCPIDEFINE_free(&context->error_info_heap, error.device_dependent_info, false);
+        SCPIDEFINE_free(&context->error_info_heap, error.device_dependent_info, FALSE);
     }
 #endif
     fifo_clear(&context->error_queue);
@@ -101,6 +101,9 @@ void SCPI_ErrorClear(scpi_t * context) {
 
 /**
  * Pop error from queue
+ * Release the error by SCPI_ErrorFree before the error queue is used again.
+ * With the circular error info heap, errors must be freed in the order they
+ * were popped.
  * @param context - scpi context
  * @param error
  * @return
@@ -113,6 +116,22 @@ scpi_bool_t SCPI_ErrorPop(scpi_t * context, scpi_error_t * error) {
     SCPI_ErrorEmitEmpty(context);
 
     return TRUE;
+}
+
+/**
+ * Free device dependent information of error returned by SCPI_ErrorPop
+ * @param context - scpi context
+ * @param error
+ */
+void SCPI_ErrorFree(scpi_t * context, scpi_error_t * error) {
+#if USE_DEVICE_DEPENDENT_ERROR_INFORMATION
+    if (!error || !context) return;
+    SCPIDEFINE_free(&context->error_info_heap, error->device_dependent_info, FALSE);
+    error->device_dependent_info = NULL;
+#else
+    (void) context;
+    (void) error;
+#endif
 }
 
 /**
@@ -139,9 +158,10 @@ static scpi_bool_t SCPI_ErrorAddInternal(scpi_t * context, int16_t err, char * i
     }
     SCPI_ERROR_SETVAL(&error_value, err, info_ptr);
     if (!fifo_add(&context->error_queue, &error_value)) {
-        SCPIDEFINE_free(&context->error_info_heap, error_value.device_dependent_info, true);
-        fifo_remove_last(&context->error_queue, &error_value);
-        SCPIDEFINE_free(&context->error_info_heap, error_value.device_dependent_info, true);
+        SCPIDEFINE_free(&context->error_info_heap, error_value.device_dependent_info, TRUE);
+        if (fifo_remove_last(&context->error_queue, &error_value)) {
+            SCPIDEFINE_free(&context->error_info_heap, error_value.device_dependent_info, TRUE);
+        }
         SCPI_ERROR_SETVAL(&error_value, SCPI_ERROR_QUEUE_OVERFLOW, NULL);
         fifo_add(&context->error_queue, &error_value);
         return FALSE;
@@ -161,7 +181,7 @@ static const struct error_reg errs[ERROR_DEFS_N] = {
     {-100, -199, ESR_CER}, /* Command error (e.g. syntax error) ch 21.8.9    */
     {-200, -299, ESR_EER}, /* Execution Error (e.g. range error) ch 21.8.10  */
     {-300, -399, ESR_DER}, /* Device specific error -300, -399 ch 21.8.11    */
-    { 1, 32767, ESR_DER}, /* Device designer provided specific error 1, 32767 ch 21.8.11    */
+    {32767, 1, ESR_DER}, /* Device designer provided specific error 1, 32767 ch 21.8.11    */
     {-400, -499, ESR_QER}, /* Query error -400, -499 ch 21.8.12              */
     {-500, -599, ESR_PON}, /* Power on event -500, -599 ch 21.8.13           */
     {-600, -699, ESR_URQ}, /* User Request Event -600, -699 ch 21.8.14       */
@@ -174,10 +194,16 @@ static const struct error_reg errs[ERROR_DEFS_N] = {
  * @param context
  * @param err - error number
  * @param info - additional text information or NULL for no text
- * @param info_len - length of text or 0 for automatic length
+ * @param info_len - length of text, or 0 if info is NUL-terminated; then at most
+ *                   SCPI_STD_ERROR_DESC_MAX_STRING_LENGTH bytes are read
  */
 void SCPI_ErrorPushEx(scpi_t * context, int16_t err, char * info, size_t info_len) {
     int i;
+
+    if (!context) {
+        return;
+    }
+
     /* automatic calculation of length */
     if (info && info_len == 0) {
         info_len = SCPIDEFINE_strnlen(info, SCPI_STD_ERROR_DESC_MAX_STRING_LENGTH);
@@ -195,9 +221,7 @@ void SCPI_ErrorPushEx(scpi_t * context, int16_t err, char * info, size_t info_le
         SCPI_ErrorEmit(context, SCPI_ERROR_QUEUE_OVERFLOW);
     }
 
-    if (context) {
-        context->cmd_error = TRUE;
-    }
+    context->cmd_error = TRUE;
 }
 
 /**

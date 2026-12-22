@@ -16,27 +16,42 @@ jobs:
     - name: clang_sanitize_address
       env:
         CC: clang
-        CFLAGS: -g -O0 -fsanitize=address
-        LDFLAGS: -g -fsanitize=address
+        CFLAGS: -g -O0 -fsanitize=address,undefined -fno-sanitize-recover=undefined
+        LDFLAGS: -g -fsanitize=address,undefined
       run: make clean test
 
     - name: clang_sanitize_address_device_errors
       env:
         CC: clang
-        CFLAGS: -g -O0 -fsanitize=address -DUSE_DEVICE_DEPENDENT_ERROR_INFORMATION=0
-        LDFLAGS: -g -fsanitize=address
+        CFLAGS: -g -O0 -fsanitize=address,undefined -fno-sanitize-recover=undefined -DUSE_DEVICE_DEPENDENT_ERROR_INFORMATION=0
+        LDFLAGS: -g -fsanitize=address,undefined
       run: make clean test
       
     - name: clang_sanitize_address_nomalloc
       env:
         CC: clang
-        CFLAGS: -g -O0 -fsanitize=address -DUSE_MEMORY_ALLOCATION_FREE=0
-        LDFLAGS: -g -fsanitize=address
+        CFLAGS: -g -O0 -fsanitize=address,undefined -fno-sanitize-recover=undefined -DUSE_MEMORY_ALLOCATION_FREE=0
+        LDFLAGS: -g -fsanitize=address,undefined
       run: make clean test
 
     - name: gcc-c89
       env:
         CFLAGS: -std=c89
+      run: make clean all test
+
+    - name: gcc-c89-nomalloc
+      env:
+        CFLAGS: -std=c89 -DUSE_MEMORY_ALLOCATION_FREE=0
+      run: make clean all test
+
+    - name: gcc-minimal-errors
+      env:
+        CFLAGS: -DUSE_FULL_ERROR_LIST=0
+      run: make clean all test
+
+    - name: gcc-crlf
+      env:
+        CFLAGS: -DSCPI_LINE_ENDING=LINE_ENDING_CRLF
       run: make clean all test
 
     - name: gcc-c90
@@ -49,10 +64,47 @@ jobs:
         CFLAGS: -std=c99
       run: make clean all test
 
+    - name: gcc-c99-nomalloc
+      env:
+        CFLAGS: -std=c99 -DUSE_MEMORY_ALLOCATION_FREE=0
+      run: make -C libscpi clean test
+
     - name: gcc-gnu99
       env:
         CFLAGS: -std=gnu99
       run: make clean all test
+
+    - name: gcc-custom-registers
+      env:
+        CFLAGS: -DSCPI_USER_CONFIG -Itest/custom_registers
+      run: make -C libscpi clean test
+
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v2
+
+    - name: install_dependencies
+      run: sudo apt-get install clang
+
+    - name: fuzz
+      run: make -C libscpi fuzz-run FUZZTIME=60
+
+    - name: fuzz_memory_allocation_free_0
+      env:
+        CPPFLAGS: -DUSE_MEMORY_ALLOCATION_FREE=0
+      run: make -C libscpi clean && make -C libscpi fuzz-run FUZZTIME=60
+
+    - name: fuzz_command_tags
+      env:
+        CPPFLAGS: -DUSE_COMMAND_TAGS=1 -DUSE_DEVICE_DEPENDENT_ERROR_INFORMATION=0
+      run: make -C libscpi clean && make -C libscpi fuzz-run FUZZTIME=60
+
+    - uses: actions/upload-artifact@v4
+      if: failure()
+      with:
+        name: fuzz-crashes
+        path: libscpi/fuzz/work/crash-*
 
   build-arm:
     runs-on: ubuntu-latest

@@ -95,21 +95,6 @@ extern "C" {
     #define HAVE_SIGNBIT 1
 #endif
 
-#if (defined _XOPEN_SOURCE && XOPEN_SOURCE >= 600) || \
-    (defined _BSD_SOURCE && _BSD_SOURCE) || \
-    (defined _SVID_SOURCE && _SVID_SOURCE) || \
-    (defined _ISOC99_SOURCE && _ISOC99_SOURCE) || \
-    (defined _POSIX_C_SOURCE && _POSIX_C_SOURCE >= 200112L)
-    #define HAVE_STRTOLL 1
-#endif
-
-#if (defined _XOPEN_SOURCE && _XOPEN_SOURCE >= 600) || \
-    (defined _ISOC99_SOURCE && _ISOC99_SOURCE) || \
-    (defined _POSIX_C_SOURCE && _POSIX_C_SOURCE >= 200112L) || \
-    C99
-    #define HAVE_STRTOF 1
-#endif
-
 #if (defined _ISOC99_SOURCE && _ISOC99_SOURCE) || C99 || CXX98
     #define HAVE_STDBOOL 1
 #endif
@@ -143,8 +128,6 @@ extern "C" {
 #if defined(__AVR__)
 #include <stdlib.h>
 #define HAVE_DTOSTRE            1
-#undef HAVE_STRTOF
-#define HAVE_STRTOF				0
 #endif
 
 /* default values */
@@ -190,14 +173,6 @@ extern "C" {
 
 #ifndef HAVE_SIGNBIT
 #define HAVE_SIGNBIT            0
-#endif
-
-#ifndef HAVE_STRTOLL
-#define HAVE_STRTOLL            0
-#endif
-
-#ifndef HAVE_STRTOF
-#define HAVE_STRTOF             0
 #endif
 
 #ifndef  HAVE_DTOSTRE

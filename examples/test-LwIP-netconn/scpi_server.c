@@ -306,13 +306,12 @@ static int processIo(user_data_t * user_data) {
         goto fail2;
     }
 
-    netbuf_data(inbuf, (void**) &buf, &buflen);
-
-    if (buflen > 0) {
-        SCPI_Input(&scpi_context, buf, buflen);
-    } else {
-        /* goto fail2; */
-    }
+    do {
+        netbuf_data(inbuf, (void**) &buf, &buflen);
+        if (buflen > 0) {
+            SCPI_Input(&scpi_context, buf, buflen);
+        }
+    } while (netbuf_next(inbuf) >= 0);
 
     netbuf_delete(inbuf);
 
@@ -390,6 +389,8 @@ static void scpi_server_thread(void *arg) {
         waitServer(&user_data, &evt);
 
         if (evt.cmd == SCPI_MSG_TIMEOUT) { /* timeout */
+            /* Timeout ends an unterminated message: a simplification for interactive
+             * clients. IEEE 488.2 7.5.2 allows only NL or END as terminator. */
             SCPI_Input(&scpi_context, NULL, 0);
         }
 

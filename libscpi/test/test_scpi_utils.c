@@ -31,6 +31,7 @@
 #include <string.h>
 #include <inttypes.h>
 #include <math.h>
+#include <float.h>
 
 #include "CUnit/Basic.h"
 
@@ -270,6 +271,31 @@ static void test_scpi_dtostre() {
     }
 
     for (i = 0; i < N; i++) {
+        len = strlen(SCPI_dtostre(val[i], str, strsize, 6, 0));
+        sprintf(ref, "%.6lg", val[i]);
+        CU_ASSERT(len == strlen(ref));
+        CU_ASSERT_STRING_EQUAL(str, ref);
+    }
+
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(0.826607, str, strsize, 6, 0), "0.826607");
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(-0.00650386, str, strsize, 6, 0), "-0.00650386");
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(-1.25e-3, str, strsize, 6, 0), "-0.00125");
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(-1.23456789e-3, str, strsize, 1, 0), "-0.001");
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(9.8e37f, str, strsize, 6, 0), "9.8e+37");
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(9.999996, str, strsize, 6, 0), "10");
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(999999.99, str, strsize, 6, 0), "1e+06");
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(0, str, strsize, 6, 0), "0");
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(4.9406564584124654e-324, str, strsize, 15, 0), "4.94065645841247e-324");
+    CU_ASSERT_STRING_EQUAL(SCPI_dtostre(1.2345678901234567e300, str, strsize, 17, 0), "1.23456789012346e+300");
+
+    for (i = 0; i < N; i++) {
+        SCPI_dtostre(val[i], ref, strsize, 1, 0);
+        CU_ASSERT_STRING_EQUAL(SCPI_dtostre(val[i], str, strsize, 0, 0), ref);
+        SCPI_dtostre(val[i], ref, strsize, 15, 0);
+        CU_ASSERT_STRING_EQUAL(SCPI_dtostre(val[i], str, strsize, 255, 0), ref);
+    }
+
+    for (i = 0; i < N; i++) {
         len = strlen(SCPI_dtostre(val[i], str, 12, 15, 0));
         snprintf(ref, 12, "%.15lg", val[i]);
         CU_ASSERT(len == strlen(ref));
@@ -302,10 +328,25 @@ static void test_floatToStr() {
 
     for (i = 0; i < N; i++) {
         len = SCPI_FloatToStr(val[i], str, max);
-        sprintf(ref, "%g", val[i]);
+        sprintf(ref, "%G", val[i]);
         CU_ASSERT(len == strlen(ref));
         CU_ASSERT_STRING_EQUAL(str, ref);
     }
+
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(FLT_MAX, str, max), str), "9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(-FLT_MAX, str, max), str), "-9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(9.9e37f, str, max), str), "9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(8e37f, str, max), str), "8E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(9.8e37f, str, max), str), "9.8E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(9.5e37f, str, max), str), "9.5E+37");
+
+#ifdef INFINITY
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(INFINITY, str, max), str), "9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(-INFINITY, str, max), str), "-9.9E+37");
+#endif
+#ifdef NAN
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(NAN, str, max), str), "9.91E+37");
+#endif
 }
 
 static void test_doubleToStr() {
@@ -319,114 +360,51 @@ static void test_doubleToStr() {
 
     for (i = 0; i < N; i++) {
         len = SCPI_DoubleToStr(val[i], str, max);
-        sprintf(ref, "%.15lg", val[i]);
+        sprintf(ref, "%.15lG", val[i]);
         CU_ASSERT(len == strlen(ref));
         CU_ASSERT_STRING_EQUAL(str, ref);
     }
+
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(DBL_MAX, str, max), str), "9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(-DBL_MAX, str, max), str), "-9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(1e38, str, max), str), "9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(9.9e37, str, max), str), "9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(-9.9e37, str, max), str), "-9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(9.89e37, str, max), str), "9.89E+37");
+
+#ifdef INFINITY
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(INFINITY, str, max), str), "9.9E+37");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(-INFINITY, str, max), str), "-9.9E+37");
+#endif
+#ifdef NAN
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(NAN, str, max), str), "9.91E+37");
+#endif
 }
 
-static void test_strBaseToInt32() {
-    size_t result;
-    int32_t val;
-
-#define TEST_STR_TO_INT32(s, r, v, b)                   \
-    do {                                                \
-        result = strBaseToInt32(s, &val, b);            \
-        CU_ASSERT_EQUAL(val, v);                        \
-        CU_ASSERT_EQUAL(result, r);                     \
-    } while(0)                                          \
-
-    /* TODO: extend to corner cases, use scanf as reference */
-    TEST_STR_TO_INT32("", 0, 0, 10);
-    TEST_STR_TO_INT32("1", 1, 1, 10);
-    TEST_STR_TO_INT32("10", 2, 10, 10);
-    TEST_STR_TO_INT32("-50", 3, -50, 10);
-    TEST_STR_TO_INT32("100MHz", 3, 100, 10);
-    TEST_STR_TO_INT32("MHz", 0, 0, 10);
-    TEST_STR_TO_INT32("1.4", 1, 1, 10);
-    TEST_STR_TO_INT32(" 1", 2, 1, 10);
-    TEST_STR_TO_INT32(" +100", 5, 100, 10); /* space and + */
-    TEST_STR_TO_INT32("FF", 2, 255, 16); /* hexadecimal FF */
-    TEST_STR_TO_INT32("77", 2, 63, 8); /* octal 77 */
-    TEST_STR_TO_INT32("18", 1, 1, 8); /* octal 1, 8 is ignored */
-}
-
-static void test_strBaseToUInt32() {
-    size_t result;
-    uint32_t val;
-
-#define TEST_STR_TO_UINT32(s, r, v, b)                  \
-    do {                                                \
-        result = strBaseToUInt32(s, &val, b);           \
-        CU_ASSERT_EQUAL(val, v);                        \
-        CU_ASSERT_EQUAL(result, r);                     \
-    } while(0)                                          \
-
-    /* TODO: extend to corner cases, use scanf as reference */
-    TEST_STR_TO_UINT32("", 0, 0, 10);
-    TEST_STR_TO_UINT32("1", 1, 1, 10);
-    TEST_STR_TO_UINT32("10", 2, 10, 10);
-    TEST_STR_TO_UINT32("100MHz", 3, 100, 10);
-    TEST_STR_TO_UINT32("MHz", 0, 0, 10);
-    TEST_STR_TO_UINT32("1.4", 1, 1, 10);
-    TEST_STR_TO_UINT32(" 1", 2, 1, 10);
-    TEST_STR_TO_UINT32(" +100", 5, 100, 10); /* space and + */
-    TEST_STR_TO_UINT32("FF", 2, 255, 16); /* hexadecimal FF */
-    TEST_STR_TO_UINT32("77", 2, 63, 8); /* octal 77 */
-    TEST_STR_TO_UINT32("18", 1, 1, 8); /* octal 1, 8 is ignored */
-    TEST_STR_TO_UINT32("FFFFFFFF", 8, 0xffffffffu, 16); /* octal 1, 8 is ignored */
-}
-
-static void test_strBaseToInt64() {
-    size_t result;
-    int64_t val;
-
-#define TEST_STR_TO_INT64(s, r, v, b)                   \
-    do {                                                \
-        result = strBaseToInt64(s, &val, b);            \
-        CU_ASSERT_EQUAL(val, v);                        \
-        CU_ASSERT_EQUAL(result, r);                     \
-    } while(0)                                          \
-
-    /* TODO: extend to corner cases, use scanf as reference */
-    TEST_STR_TO_INT64("", 0, 0, 10);
-    TEST_STR_TO_INT64("1", 1, 1, 10);
-    TEST_STR_TO_INT64("10", 2, 10, 10);
-    TEST_STR_TO_INT64("-50", 3, -50, 10);
-    TEST_STR_TO_INT64("100MHz", 3, 100, 10);
-    TEST_STR_TO_INT64("MHz", 0, 0, 10);
-    TEST_STR_TO_INT64("1.4", 1, 1, 10);
-    TEST_STR_TO_INT64(" 1", 2, 1, 10);
-    TEST_STR_TO_INT64(" +100", 5, 100, 10); /* space and + */
-    TEST_STR_TO_INT64("FF", 2, 255, 16); /* hexadecimal FF */
-    TEST_STR_TO_INT64("77", 2, 63, 8); /* octal 77 */
-    TEST_STR_TO_INT64("18", 1, 1, 8); /* octal 1, 8 is ignored */
-}
-
-static void test_strBaseToUInt64() {
-    size_t result;
+static void test_strDecimalToUInt64() {
     uint64_t val;
+    scpi_bool_t negative;
+    scpi_bool_t overflow;
 
-#define TEST_STR_TO_UINT64(s, r, v, b)                  \
-    do {                                                \
-        result = strBaseToUInt64(s, &val, b);           \
-        CU_ASSERT_EQUAL(val, v);                        \
-        CU_ASSERT_EQUAL(result, r);                     \
-    } while(0)                                          \
+#define TEST_STR_DECIMAL(s, l, r, v, n, o)                                  \
+    do {                                                                    \
+        CU_ASSERT_EQUAL(strDecimalToUInt64(s, l, &val, &negative, &overflow), r); \
+        CU_ASSERT_EQUAL(val, v);                                            \
+        CU_ASSERT_EQUAL(negative, n);                                       \
+        CU_ASSERT_EQUAL(overflow, o);                                       \
+    } while(0)
 
-    /* TODO: extend to corner cases, use scanf as reference */
-    TEST_STR_TO_UINT64("", 0, 0, 10);
-    TEST_STR_TO_UINT64("1", 1, 1, 10);
-    TEST_STR_TO_UINT64("10", 2, 10, 10);
-    TEST_STR_TO_UINT64("100MHz", 3, 100, 10);
-    TEST_STR_TO_UINT64("MHz", 0, 0, 10);
-    TEST_STR_TO_UINT64("1.4", 1, 1, 10);
-    TEST_STR_TO_UINT64(" 1", 2, 1, 10);
-    TEST_STR_TO_UINT64(" +100", 5, 100, 10); /* space and + */
-    TEST_STR_TO_UINT64("FF", 2, 255, 16); /* hexadecimal FF */
-    TEST_STR_TO_UINT64("77", 2, 63, 8); /* octal 77 */
-    TEST_STR_TO_UINT64("18", 1, 1, 8); /* octal 1, 8 is ignored */
-    TEST_STR_TO_UINT64("FFFFFFFF", 8, 0xffffffffu, 16); /* octal 1, 8 is ignored */
+    TEST_STR_DECIMAL("1.55", 3, 3, 2, FALSE, FALSE);
+    TEST_STR_DECIMAL("1.25", 3, 3, 1, FALSE, FALSE);
+    TEST_STR_DECIMAL("-2.5e1 V", 8, 6, 25, TRUE, FALSE);
+    TEST_STR_DECIMAL("0e99999", 7, 7, 0, FALSE, FALSE);
+    TEST_STR_DECIMAL("V", 1, 0, 0, FALSE, FALSE);
+    TEST_STR_DECIMAL("18446744073709551615", 20, 20, UINT64_C(18446744073709551615), FALSE, FALSE);
+    TEST_STR_DECIMAL("18446744073709551614.5", 22, 22, UINT64_C(18446744073709551615), FALSE, FALSE);
+    TEST_STR_DECIMAL("18446744073709551615.5", 22, 22, 0, FALSE, TRUE);
+    TEST_STR_DECIMAL("18446744073709551616", 20, 20, 0, FALSE, TRUE);
+    TEST_STR_DECIMAL("1e20", 4, 4, 0, FALSE, TRUE);
+    TEST_STR_DECIMAL("1e99999", 7, 7, 0, FALSE, TRUE);
 }
 
 static void test_strToDouble() {
@@ -435,7 +413,7 @@ static void test_strToDouble() {
 
 #define TEST_STR_TO_DOUBLE(s, r, v)                     \
     do {                                                \
-        result = strToDouble(s, &val);                  \
+        result = strToDouble(s, strlen(s), &val);       \
         CU_ASSERT_EQUAL(result, r);                     \
         CU_ASSERT_DOUBLE_EQUAL(v, val, 0.000001);       \
     } while(0);                                         \
@@ -459,7 +437,59 @@ static void test_strToDouble() {
     TEST_STR_TO_DOUBLE("1.2E3", 5, 1200.0);
 
     TEST_STR_TO_DOUBLE("-1.2", 4, -1.2);
+    TEST_STR_TO_DOUBLE("1e5V", 3, 1e5);
+    TEST_STR_TO_DOUBLE("1 E3", 4, 1000.0);
+    TEST_STR_TO_DOUBLE("1E 3", 4, 1000.0);
+    TEST_STR_TO_DOUBLE("1.5 e -3", 8, 0.0015);
+    TEST_STR_TO_DOUBLE("1 V", 1, 1.0);
+    TEST_STR_TO_DOUBLE("1E+", 1, 1.0);
+    TEST_STR_TO_DOUBLE(".", 0, 0.0);
+    TEST_STR_TO_DOUBLE(".5", 2, 0.5);
 
+    result = strToDouble("1.25", 3, &val);
+    CU_ASSERT_EQUAL(result, 3);
+    CU_ASSERT_EQUAL(val, 1.2);
+
+#define TEST_STR_TO_DOUBLE_EXACT(s)                     \
+    do {                                                \
+        result = strToDouble(s, strlen(s), &val);       \
+        CU_ASSERT_EQUAL(result, strlen(s));             \
+        CU_ASSERT_EQUAL(val, strtod(s, NULL));          \
+    } while(0)
+
+    TEST_STR_TO_DOUBLE_EXACT("0.1");
+    TEST_STR_TO_DOUBLE_EXACT("-0.000123456789");
+    TEST_STR_TO_DOUBLE_EXACT("9007199254740993");
+    TEST_STR_TO_DOUBLE_EXACT("123456789012345678901234567890");
+    TEST_STR_TO_DOUBLE_EXACT("0.000000000000000000000000000001234");
+    TEST_STR_TO_DOUBLE_EXACT("2.2250738585072014E-308");
+    TEST_STR_TO_DOUBLE_EXACT("1.7976931348623157e308");
+    TEST_STR_TO_DOUBLE_EXACT("4.9e-324");
+    TEST_STR_TO_DOUBLE_EXACT("1e400");
+    TEST_STR_TO_DOUBLE_EXACT("1e-400");
+    TEST_STR_TO_DOUBLE_EXACT("9.9E37");
+    TEST_STR_TO_DOUBLE_EXACT("0.826607");
+    TEST_STR_TO_DOUBLE_EXACT("00000000000000000000000000001.5");
+}
+
+static void test_strToFloat() {
+    float val;
+    size_t result;
+
+    result = strToFloat("0.1", 3, &val);
+    CU_ASSERT_EQUAL(result, 3);
+    CU_ASSERT_EQUAL(val, 0.1f);
+    result = strToFloat("1e39", 4, &val);
+    CU_ASSERT_EQUAL(result, 4);
+    CU_ASSERT(val > 0 && val - val != 0);
+    result = strToFloat("1.25", 3, &val);
+    CU_ASSERT_EQUAL(result, 3);
+    CU_ASSERT_EQUAL(val, 1.2f);
+    result = strToFloat("3.40282347e38", 13, &val);
+    CU_ASSERT_EQUAL(result, 13);
+    CU_ASSERT_EQUAL(val, FLT_MAX);
+    result = strToFloat("-3.40282347e38", 14, &val);
+    CU_ASSERT_EQUAL(val, -FLT_MAX);
 }
 
 static void test_compareStr() {
@@ -500,13 +530,16 @@ static void test_compareStrAndNum() {
     TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd", 4, -1, TRUE);
     TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd1", 5, 1, TRUE);
     TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd123", 7, 123, TRUE);
+    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd12", 5, 1, TRUE);
     TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd12A", 7, -1, FALSE);
     TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcdB12", 7, -1, FALSE);
     TEST_COMPARE_STR_AND_NUM("abdd", 4, "abcd132", 7, -1, FALSE);
+    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd2147483648", 14, -1, MATCH_SUFFIX_OUT_OF_RANGE);
+    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd2147483648A", 15, -1, MATCH_NONE);
 }
 
 static void test_matchPattern() {
-    scpi_bool_t result;
+    match_result_t result;
 
 #define TEST_MATCH_PATTERN(p, s, r)                             \
     do {                                                        \
@@ -525,8 +558,9 @@ static void test_matchPattern() {
 }
 
 static void test_matchCommand() {
-    scpi_bool_t result;
+    match_result_t result;
     int32_t values[20];
+    char empty[1] = {'\0'};
 
 #define TEST_MATCH_COMMAND(p, s, r)                         \
     do {                                                        \
@@ -547,6 +581,19 @@ static void test_matchCommand() {
         }}                                                      \
     } while(0)                                                  \
 
+    TEST_MATCH_COMMAND("A?", empty, FALSE);
+    CU_ASSERT_EQUAL(matchCommand("A", empty + 1, 0, NULL, 0, 0), FALSE);
+    CU_ASSERT_EQUAL(matchCommand(empty, "A", 1, NULL, 0, 0), FALSE);
+    CU_ASSERT_EQUAL(matchCommand(empty, "A?", 2, NULL, 0, 0), FALSE);
+    CU_ASSERT_EQUAL(matchCommand("A]B", "A", 1, NULL, 0, 0), FALSE);
+    CU_ASSERT_EQUAL(matchCommand("A]", "A", 1, NULL, 0, 0), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("A]]", "A", 1, NULL, 0, 0), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("A:B]", "A:B", 3, NULL, 0, 0), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("[A", "A", 1, NULL, 0, 0), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("A][:B", "A:B", 3, NULL, 0, 0), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("A][:B", "B", 1, NULL, 0, 0), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("A]:B[:C", "A:B:C", 5, NULL, 0, 0), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("A]:B[:C", "B:C", 3, NULL, 0, 0), MATCH_NONE);
     TEST_MATCH_COMMAND("A", "a", TRUE);
     TEST_MATCH_COMMAND("Ab", "a", TRUE);
     TEST_MATCH_COMMAND("Ab", "ab", TRUE);
@@ -717,6 +764,15 @@ static void test_matchCommand() {
     TEST_MATCH_COMMAND2("OUTPut#[:MODulation#]:FM", "outp3:mod10:fm", TRUE, (3, 10)); /* test numeric parameter */
     TEST_MATCH_COMMAND2("OUTPut#[:MODulation#]:FM", "outp3:fm", TRUE, (3, -1)); /* test numeric parameter */
     TEST_MATCH_COMMAND2("OUTPut#[:MODulation#]:FM", "output:fm", TRUE, (-1, -1)); /* test numeric parameter */
+    TEST_MATCH_COMMAND2("OUTPut#[:MODulation#]", "outp3", TRUE, (3, -1)); /* test numeric parameter */
+    TEST_MATCH_COMMAND2("OUTPut#[:MODulation#]?", "outp3:mod10?", TRUE, (3, 10)); /* test numeric parameter */
+    TEST_MATCH_COMMAND2("OUTPut#[:MODulation][:FM#][:AM#]?", "output:mod?", TRUE, (-1, -1, -1)); /* test numeric parameter */
+    TEST_MATCH_COMMAND2("OUTPut#:FM", "outp2147483647:fm", TRUE, (2147483647, -1));
+    CU_ASSERT_EQUAL(matchCommand("OUTPut#:FM", "outp2147483648:fm", 17, values, 20, -1), MATCH_SUFFIX_OUT_OF_RANGE);
+    CU_ASSERT_EQUAL(matchCommand("OUTPut#:FM", "outp99999999999:fm", 18, values, 20, -1), MATCH_SUFFIX_OUT_OF_RANGE);
+    CU_ASSERT_EQUAL(matchCommand("OUTPut#:FM", "outp99999999999:am", 18, values, 20, -1), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("OUTPut#:FM", "outp99999999999a:fm", 19, values, 20, -1), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("OUTPut#[:MODulation#]:FM", "outp:mod99999999999:fm", 22, values, 20, -1), MATCH_SUFFIX_OUT_OF_RANGE);
 }
 
 static void test_composeCompoundCommand(void) {
@@ -782,6 +838,9 @@ static void test_heap(void) {
     CU_ASSERT_EQUAL(heap.data, error_info_heap);
     CU_ASSERT_EQUAL(heap.count, heap.size);
 
+    CU_ASSERT_PTR_NULL(scpiheap_strndup(&heap, "abcd", 0));
+    CU_ASSERT_EQUAL(heap.count, heap.size);
+
     char * ptr1 = scpiheap_strndup(&heap, "abcd", 4);
     CU_ASSERT_STRING_EQUAL(ptr1, "abcd");
 
@@ -791,7 +850,7 @@ static void test_heap(void) {
     char * ptr3 = scpiheap_strndup(&heap, "ghijklmnop", 10);
     CU_ASSERT_EQUAL(ptr3, NULL);
 
-    scpiheap_free(&heap, ptr1, false);
+    scpiheap_free(&heap, ptr1, FALSE);
 
     char * ptr4 = scpiheap_strndup(&heap, "ghijklmnop", 10);
     CU_ASSERT_NOT_EQUAL(ptr4, NULL);
@@ -804,12 +863,12 @@ static void test_heap(void) {
     CU_ASSERT_STRING_EQUAL(ptr5, "nop");
     CU_ASSERT_EQUAL(memcmp(ptr4, "ghijklm", len1), 0);
 
-    scpiheap_free(&heap, ptr2, false);
+    scpiheap_free(&heap, ptr2, FALSE);
 
     char * ptr6 = scpiheap_strndup(&heap, "abcd", 4);
     CU_ASSERT_STRING_EQUAL(ptr6, "abcd");
 
-    scpiheap_free(&heap, ptr6, true);
+    scpiheap_free(&heap, ptr6, TRUE);
 
     char * ptr7 = scpiheap_strndup(&heap, "123456789", 9);
     CU_ASSERT_EQUAL(ptr7, NULL);
@@ -817,10 +876,32 @@ static void test_heap(void) {
     char * ptr8 = scpiheap_strndup(&heap, "123456789", 4);
     CU_ASSERT_STRING_EQUAL(ptr8, "1234");
 
-    scpiheap_free(&heap, ptr4, false);
-    scpiheap_free(&heap, ptr8, false);
+    scpiheap_free(&heap, ptr4, FALSE);
+    scpiheap_free(&heap, ptr8, FALSE);
     CU_ASSERT_EQUAL(heap.count, heap.size);
 
+    {
+        const char src[8] = {'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'};
+
+        scpiheap_init(&heap, error_info_heap, ERROR_INFO_HEAP_LENGTH);
+        ptr1 = scpiheap_strndup(&heap, src, 6);
+        ptr2 = scpiheap_strndup(&heap, src, 8);
+        CU_ASSERT_STRING_EQUAL(ptr2, "abcdefgh");
+        scpiheap_free(&heap, ptr1, FALSE);
+        scpiheap_free(&heap, ptr2, FALSE);
+        CU_ASSERT_EQUAL(heap.count, heap.size);
+
+        scpiheap_init(&heap, error_info_heap, ERROR_INFO_HEAP_LENGTH);
+        ptr1 = scpiheap_strndup(&heap, src, 8);
+        ptr2 = scpiheap_strndup(&heap, src, 4);
+        scpiheap_free(&heap, ptr1, FALSE);
+        ptr3 = scpiheap_strndup(&heap, src, 8);
+        CU_ASSERT_EQUAL(scpiheap_get_parts(&heap, ptr3, &len1, &ptr5, &len2), TRUE);
+        CU_ASSERT_EQUAL(len1, 2);
+        CU_ASSERT_EQUAL(len2, 6);
+        CU_ASSERT_EQUAL(memcmp(ptr3, "ab", len1), 0);
+        CU_ASSERT_STRING_EQUAL(ptr5, "cdefgh");
+    }
 }
 #endif
 
@@ -849,11 +930,9 @@ int main() {
             || (NULL == CU_add_test(pSuite, "SCPI_dtostre", test_scpi_dtostre))
             || (NULL == CU_add_test(pSuite, "floatToStr", test_floatToStr))
             || (NULL == CU_add_test(pSuite, "doubleToStr", test_doubleToStr))
-            || (NULL == CU_add_test(pSuite, "strBaseToInt32", test_strBaseToInt32))
-            || (NULL == CU_add_test(pSuite, "strBaseToUInt32", test_strBaseToUInt32))
-            || (NULL == CU_add_test(pSuite, "strBaseToInt64", test_strBaseToInt64))
-            || (NULL == CU_add_test(pSuite, "strBaseToUInt64", test_strBaseToUInt64))
+            || (NULL == CU_add_test(pSuite, "strDecimalToUInt64", test_strDecimalToUInt64))
             || (NULL == CU_add_test(pSuite, "strToDouble", test_strToDouble))
+            || (NULL == CU_add_test(pSuite, "strToFloat", test_strToFloat))
             || (NULL == CU_add_test(pSuite, "compareStr", test_compareStr))
             || (NULL == CU_add_test(pSuite, "compareStrAndNum", test_compareStrAndNum))
             || (NULL == CU_add_test(pSuite, "matchPattern", test_matchPattern))

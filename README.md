@@ -14,6 +14,14 @@ Examples are from several contributors and they are not tested and it is also no
 
 The core library itself is well tested and has more then 93% of the code covered by unit tests and integration tests and tries to be SCPI-99 compliant as much as possible.
 
+Fuzzing
+--------
+The library has a [libFuzzer](https://llvm.org/docs/LibFuzzer.html) harness in `libscpi/fuzz`. It requires clang with libFuzzer (compiler-rt).
+
+    make -C libscpi fuzz-run FUZZTIME=600
+
+New inputs and crash inputs are written to `libscpi/fuzz/work/`. To fuzz another configuration, run `make -C libscpi clean` first and pass the options in `CPPFLAGS`, e.g. `make -C libscpi fuzz-run CPPFLAGS=-DUSE_MEMORY_ALLOCATION_FREE=0`.
+
 About
 --------
 
