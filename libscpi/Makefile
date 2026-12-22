@@ -1,4 +1,5 @@
-VERSION = 2.1.0
+VERSION = 3.0.0
+SOVERSION = $(firstword $(subst ., ,$(VERSION)))
 LIBNAME = scpi
 
 CFLAGS += -Wextra -Wmissing-prototypes -Wimplicit -Iinc
@@ -20,10 +21,11 @@ LIBDIR := $(PREFIX)/lib
 INCDIR := $(PREFIX)/include
 
 STATICLIBFLAGS = rcs
-SHAREDLIBFLAGS = $(LDFLAGS) -shared -Wl,-soname,$(SHAREDLIB)
+SHAREDLIBFLAGS = $(LDFLAGS) -shared -Wl,-soname,$(SHAREDLIBSONAME)
 
 STATICLIB = lib$(LIBNAME).a
 SHAREDLIB = lib$(LIBNAME).so
+SHAREDLIBSONAME = $(SHAREDLIB).$(SOVERSION)
 SHAREDLIBVER = $(SHAREDLIB).$(VERSION)
 
 SRCS = $(addprefix src/, \
@@ -91,6 +93,8 @@ install: $(DISTDIR)/$(STATICLIB) $(DISTDIR)/$(SHAREDLIBVER)
 	test -d $(INCDIR)/scpi || mkdir $(INCDIR)/scpi
 	install -m 0644 $(DISTDIR)/$(STATICLIB) $(LIBDIR)
 	install -m 0644 $(DISTDIR)/$(SHAREDLIBVER) $(LIBDIR)
+	ln -sf $(SHAREDLIBVER) $(LIBDIR)/$(SHAREDLIBSONAME)
+	ln -sf $(SHAREDLIBSONAME) $(LIBDIR)/$(SHAREDLIB)
 	install -m 0644 inc/scpi/*.h $(INCDIR)/scpi
 
 $(OBJDIR_STATIC):
