@@ -552,43 +552,9 @@ static void test_compareStr() {
     CU_ASSERT_FALSE(compareStr("ABCD", 4, "abcd", 3));
 }
 
-static void test_compareStrAndNum() {
-    int32_t num;
-
-    CU_ASSERT_TRUE(compareStrAndNum("abcd", 1, "afgh", 1, NULL));
-    CU_ASSERT_TRUE(compareStrAndNum("ABCD", 4, "abcd", 4, NULL));
-    CU_ASSERT_TRUE(compareStrAndNum("AbCd", 3, "AbCE", 3, NULL));
-    CU_ASSERT_TRUE(compareStrAndNum("ABCD", 1, "a", 1, NULL));
-
-    CU_ASSERT_FALSE(compareStrAndNum("abcd", 1, "efgh", 1, NULL));
-    CU_ASSERT_FALSE(compareStrAndNum("ABCD", 4, "abcd", 3, NULL));
-
-    CU_ASSERT_TRUE(compareStrAndNum("abcd", 4, "abcd1", 5, NULL));
-    CU_ASSERT_TRUE(compareStrAndNum("abcd", 4, "abcd123", 7, NULL));
-    CU_ASSERT_FALSE(compareStrAndNum("abcd", 4, "abcd12A", 7, NULL));
-    CU_ASSERT_FALSE(compareStrAndNum("abcd", 4, "abcdB12", 7, NULL));
-    CU_ASSERT_FALSE(compareStrAndNum("abdd", 4, "abcd132", 7, NULL));
-
-#define TEST_COMPARE_STR_AND_NUM(s1, l1, s2, l2, v, r)              \
-    do {                                                            \
-        num = -1;                                                    \
-        CU_ASSERT_EQUAL(compareStrAndNum(s1, l1, s2, l2, &num),r);  \
-        CU_ASSERT_EQUAL(num, v);                                    \
-    } while(0);                                                     \
-
-    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd", 4, -1, TRUE);
-    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd1", 5, 1, TRUE);
-    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd123", 7, 123, TRUE);
-    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd12", 5, 1, TRUE);
-    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd12A", 7, -1, FALSE);
-    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcdB12", 7, -1, FALSE);
-    TEST_COMPARE_STR_AND_NUM("abdd", 4, "abcd132", 7, -1, FALSE);
-    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd2147483648", 14, -1, MATCH_SUFFIX_OUT_OF_RANGE);
-    TEST_COMPARE_STR_AND_NUM("abcd", 4, "abcd2147483648A", 15, -1, MATCH_NONE);
-}
-
 static void test_matchPattern() {
     match_result_t result;
+    int32_t num;
 
 #define TEST_MATCH_PATTERN(p, s, r)                             \
     do {                                                        \
@@ -604,6 +570,33 @@ static void test_matchPattern() {
     TEST_MATCH_PATTERN("Ab#", "aB", TRUE);
     TEST_MATCH_PATTERN("Ab#", "aB10", TRUE);
     TEST_MATCH_PATTERN("Ab#", "a10", TRUE);
+    TEST_MATCH_PATTERN("ABcd", "ab", TRUE);
+    TEST_MATCH_PATTERN("ABcd", "abc", FALSE);
+    TEST_MATCH_PATTERN("ABcd", "abcde", FALSE);
+    TEST_MATCH_PATTERN("ABcd", "a", FALSE);
+    TEST_MATCH_PATTERN("ABcd", "", FALSE);
+    TEST_MATCH_PATTERN("ABcd", "ab1", FALSE);
+
+#define TEST_MATCH_PATTERN_NUM(p, s, v, r)                      \
+    do {                                                        \
+        num = -1;                                               \
+        result = matchPattern(p, strlen(p), s, strlen(s), &num);\
+        CU_ASSERT_EQUAL(result, r);                             \
+        CU_ASSERT_EQUAL(num, v);                                \
+    } while(0)                                                  \
+
+    TEST_MATCH_PATTERN_NUM("ABcd#", "abcd", -1, MATCH_OK);
+    TEST_MATCH_PATTERN_NUM("ABcd#", "abcd1", 1, MATCH_OK);
+    TEST_MATCH_PATTERN_NUM("ABcd#", "ab123", 123, MATCH_OK);
+    TEST_MATCH_PATTERN_NUM("ABcd#", "abcd2147483647", 2147483647, MATCH_OK);
+    TEST_MATCH_PATTERN_NUM("ABcd#", "abcd2147483648", -1, MATCH_SUFFIX_OUT_OF_RANGE);
+    TEST_MATCH_PATTERN_NUM("ABcd#", "abcd2147483648A", -1, MATCH_NONE);
+    TEST_MATCH_PATTERN_NUM("ABcd#", "abcd12A", -1, MATCH_NONE);
+    TEST_MATCH_PATTERN_NUM("ABcd#", "abcdB12", -1, MATCH_NONE);
+    TEST_MATCH_PATTERN_NUM("ABcd#", "abc12", -1, MATCH_NONE);
+    TEST_MATCH_PATTERN_NUM("ABdd#", "abcd132", -1, MATCH_NONE);
+    CU_ASSERT_EQUAL(matchPattern("ABcd#", 5, "abcd12", 5, &num), MATCH_OK);
+    CU_ASSERT_EQUAL(num, 1);
 }
 
 static void test_matchCommand() {
@@ -984,7 +977,6 @@ int main() {
             || (NULL == CU_add_test(pSuite, "strToDouble", test_strToDouble))
             || (NULL == CU_add_test(pSuite, "strToFloat", test_strToFloat))
             || (NULL == CU_add_test(pSuite, "compareStr", test_compareStr))
-            || (NULL == CU_add_test(pSuite, "compareStrAndNum", test_compareStrAndNum))
             || (NULL == CU_add_test(pSuite, "matchPattern", test_matchPattern))
             || (NULL == CU_add_test(pSuite, "matchCommand", test_matchCommand))
             || (NULL == CU_add_test(pSuite, "composeCompoundCommand", test_composeCompoundCommand))

@@ -388,41 +388,31 @@ scpi_bool_t compareStr(const char * str1, size_t len1, const char * str2, size_t
 }
 
 /**
- * Compare two strings, one be longer but may contains only numbers in that section
- * @param str1
- * @param len1
- * @param str2
- * @param len2
- * @return MATCH_OK if strings match, MATCH_SUFFIX_OUT_OF_RANGE if the number
- *         does not fit int32_t, MATCH_NONE otherwise
+ * Read numeric suffix of a program mnemonic
+ * @param str
+ * @param len
+ * @param num the number, written only if len > 0 and the result is MATCH_OK
+ * @return MATCH_OK, MATCH_SUFFIX_OUT_OF_RANGE if the number does not fit
+ *         int32_t, MATCH_NONE if it is no number
  */
-match_result_t compareStrAndNum(const char * str1, size_t len1, const char * str2, size_t len2, int32_t * num) {
-    match_result_t result = MATCH_NONE;
-    size_t i;
+static match_result_t numericSuffix(const char * str, size_t len, int32_t * num) {
+    match_result_t result = MATCH_OK;
     int32_t tmpNum = 0;
+    size_t i;
 
-    if (len2 < len1) {
-        return MATCH_NONE;
-    }
-
-    if (SCPIDEFINE_strncasecmp(str1, str2, len1) == 0) {
-        result = MATCH_OK;
-
-        for (i = len1; i < len2; i++) {
-            if (!isdigit((int) str2[i])) {
-                return MATCH_NONE;
-            }
-            if (tmpNum > (0x7FFFFFFFL - (str2[i] - '0')) / 10) {
-                result = MATCH_SUFFIX_OUT_OF_RANGE;
-            } else {
-                tmpNum = tmpNum * 10 + (str2[i] - '0');
-            }
+    for (i = 0; i < len; i++) {
+        if (!isdigit((unsigned char) str[i])) {
+            return MATCH_NONE;
         }
-        if ((result == MATCH_OK) && num && len1 != len2) {
-            *num = tmpNum;
+        if (tmpNum > (0x7FFFFFFFL - (str[i] - '0')) / 10) {
+            result = MATCH_SUFFIX_OUT_OF_RANGE;
+        } else {
+            tmpNum = tmpNum * 10 + (str[i] - '0');
         }
     }
-
+    if ((result == MATCH_OK) && num && (len > 0)) {
+        *num = tmpNum;
+    }
     return result;
 }
 
@@ -471,13 +461,10 @@ static size_t patternSeparatorShortPos(const char * pattern, size_t len) {
  * @return position of separator or len
  */
 static size_t patternSeparatorPos(const char * pattern, size_t len) {
-
-    char * separator = strnpbrk(pattern, len, "?:[]");
-    if (separator == NULL) {
-        return len;
-    } else {
-        return separator - pattern;
+    size_t i;
+    for (i = 0; (i < len) && (pattern[i] != '?') && (pattern[i] != ':') && (pattern[i] != '[') && (pattern[i] != ']'); i++) {
     }
+    return i;
 }
 
 /**
@@ -487,15 +474,10 @@ static size_t patternSeparatorPos(const char * pattern, size_t len) {
  * @return position of separator or len
  */
 static size_t cmdSeparatorPos(const char * cmd, size_t len) {
-    char * separator = strnpbrk(cmd, len, ":?");
-    size_t result;
-    if (separator == NULL) {
-        result = len;
-    } else {
-        result = separator - cmd;
+    size_t i;
+    for (i = 0; (i < len) && (cmd[i] != ':') && (cmd[i] != '?'); i++) {
     }
-
-    return result;
+    return i;
 }
 
 /**
@@ -504,29 +486,27 @@ static size_t cmdSeparatorPos(const char * cmd, size_t len) {
  * @param pattern_len
  * @param str
  * @param str_len
- * @return result of compareStrAndNum for numeric patterns, MATCH_OK or MATCH_NONE otherwise
+ * @return result of numericSuffix for numeric patterns, MATCH_OK or MATCH_NONE otherwise
  */
 match_result_t matchPattern(const char * pattern, size_t pattern_len, const char * str, size_t str_len, int32_t * num) {
-    int pattern_sep_pos_short;
+    scpi_bool_t numeric = (pattern_len > 0) && (pattern[pattern_len - 1] == '#');
+    size_t short_len;
+    size_t i = 0;
 
-    if ((pattern_len > 0) && pattern[pattern_len - 1] == '#') {
-        size_t new_pattern_len = pattern_len - 1;
-        match_result_t result;
-
-        pattern_sep_pos_short = patternSeparatorShortPos(pattern, new_pattern_len);
-
-        result = compareStrAndNum(pattern, new_pattern_len, str, str_len, num);
-        if (result == MATCH_NONE) {
-            result = compareStrAndNum(pattern, pattern_sep_pos_short, str, str_len, num);
-        }
-        return result;
-    } else {
-
-        pattern_sep_pos_short = patternSeparatorShortPos(pattern, pattern_len);
-
-        return (compareStr(pattern, pattern_len, str, str_len) ||
-                compareStr(pattern, pattern_sep_pos_short, str, str_len)) ? MATCH_OK : MATCH_NONE;
+    if (numeric) {
+        pattern_len--;
     }
+    while ((i < pattern_len) && (i < str_len)
+            && (tolower((unsigned char) pattern[i]) == tolower((unsigned char) str[i]))) {
+        i++;
+    }
+    if (i < pattern_len) {
+        short_len = patternSeparatorShortPos(pattern, pattern_len);
+        if (i != short_len) {
+            return MATCH_NONE;
+        }
+    }
+    return numeric ? numericSuffix(str + i, str_len - i, num) : ((i == str_len) ? MATCH_OK : MATCH_NONE);
 }
 
 /**
