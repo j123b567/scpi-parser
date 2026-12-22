@@ -1463,7 +1463,7 @@ scpi_bool_t SCPI_ParamToChoice(scpi_t * context, scpi_parameter_t * parameter, c
 
     if (parameter->type == SCPI_TOKEN_PROGRAM_MNEMONIC) {
         for (res = 0; options[res].name; ++res) {
-            if (matchPattern(options[res].name, strlen(options[res].name), parameter->ptr, parameter->len, NULL) == MATCH_OK) {
+            if (matchPattern(options[res].name, parameter->ptr, parameter->len, NULL) == MATCH_OK) {
                 *value = options[res].tag;
                 result = TRUE;
                 break;
@@ -1611,7 +1611,7 @@ int32_t SCPI_CmdTag(scpi_t * context) {
 #endif /* USE_COMMAND_TAGS */
 
 scpi_bool_t SCPI_Match(const char * pattern, const char * value, size_t len) {
-    return matchCommand(pattern, value, len, NULL, 0, 0) == MATCH_OK;
+    return matchCommand(pattern, value, SCPIDEFINE_strnlen(value, len), NULL, 0, 0) == MATCH_OK;
 }
 
 scpi_bool_t SCPI_CommandNumbers(scpi_t * context, int32_t * numbers, size_t len, int32_t default_value) {

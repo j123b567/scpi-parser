@@ -558,7 +558,7 @@ static void test_matchPattern() {
 
 #define TEST_MATCH_PATTERN(p, s, r)                             \
     do {                                                        \
-        result = matchPattern(p, strlen(p), s, strlen(s), NULL);\
+        result = matchPattern(p, s, strlen(s), NULL);\
         CU_ASSERT_EQUAL(result, r);                             \
     } while(0)                                                  \
 
@@ -576,11 +576,15 @@ static void test_matchPattern() {
     TEST_MATCH_PATTERN("ABcd", "a", FALSE);
     TEST_MATCH_PATTERN("ABcd", "", FALSE);
     TEST_MATCH_PATTERN("ABcd", "ab1", FALSE);
+    TEST_MATCH_PATTERN("ABcd1", "ab", TRUE);
+    TEST_MATCH_PATTERN("ABcd1", "abcd1", TRUE);
+    TEST_MATCH_PATTERN("ABcd1", "ab1", FALSE);
+    TEST_MATCH_PATTERN("ABcd1", "abcd", FALSE);
 
 #define TEST_MATCH_PATTERN_NUM(p, s, v, r)                      \
     do {                                                        \
         num = -1;                                               \
-        result = matchPattern(p, strlen(p), s, strlen(s), &num);\
+        result = matchPattern(p, s, strlen(s), &num);\
         CU_ASSERT_EQUAL(result, r);                             \
         CU_ASSERT_EQUAL(num, v);                                \
     } while(0)                                                  \
@@ -595,7 +599,7 @@ static void test_matchPattern() {
     TEST_MATCH_PATTERN_NUM("ABcd#", "abcdB12", -1, MATCH_NONE);
     TEST_MATCH_PATTERN_NUM("ABcd#", "abc12", -1, MATCH_NONE);
     TEST_MATCH_PATTERN_NUM("ABdd#", "abcd132", -1, MATCH_NONE);
-    CU_ASSERT_EQUAL(matchPattern("ABcd#", 5, "abcd12", 5, &num), MATCH_OK);
+    CU_ASSERT_EQUAL(matchPattern("ABcd#", "abcd12", 5, &num), MATCH_OK);
     CU_ASSERT_EQUAL(num, 1);
 }
 
@@ -780,6 +784,28 @@ static void test_matchCommand() {
     TEST_MATCH_COMMAND("OUTPut#[:MODulation#]:FM#", "outp1:fm2", TRUE); /* test numeric parameter */
     TEST_MATCH_COMMAND("OUTPut#[:MODulation#]:FM#", "output:fm", TRUE); /* test numeric parameter */
 
+    /* an optional part is omitted if the rest does not match with it */
+    TEST_MATCH_COMMAND("ABcc[:BCCdddd]:BCCdddd", "ab:bcc", TRUE);
+    TEST_MATCH_COMMAND("ABcc[:BCCdddd]:BCCdddd", "ab:bcc:bcc", TRUE);
+    TEST_MATCH_COMMAND("ABcc[:BCCdddd]:BCCdddd", "ab:bcc:bcc:bcc", FALSE);
+    TEST_MATCH_COMMAND("[:ABcc][:BCCdddd]:ABcc?", "ab?", TRUE);
+    TEST_MATCH_COMMAND("[:ABcc][:BCCdddd]:ABcc?", "bcc:ab?", TRUE);
+    /* nested optional parts */
+    TEST_MATCH_COMMAND("A[:B[:C]]:D", "a:d", TRUE);
+    TEST_MATCH_COMMAND("A[:B[:C]]:D", "a:b:d", TRUE);
+    TEST_MATCH_COMMAND("A[:B[:C]]:D", "a:b:c:d", TRUE);
+    TEST_MATCH_COMMAND("A[:B[:C]]:D", "a:c:d", FALSE);
+    TEST_MATCH_COMMAND("A[[:B]:C]:D", "a:c:d", TRUE);
+    TEST_MATCH_COMMAND("A[:B:C]:D", "a:b:d", FALSE);
+    TEST_MATCH_COMMAND("A[:B:C]", "a:b", FALSE);
+    /* special characters of the pattern */
+    TEST_MATCH_COMMAND("OUTPut#", "output#", FALSE);
+    TEST_MATCH_COMMAND("A[:B]", "a[:b]", FALSE);
+    CU_ASSERT_EQUAL(matchCommand("[A", "B", 1, NULL, 0, 0), MATCH_NONE);
+    CU_ASSERT_EQUAL(matchCommand("A[:B[:C]", "A", 1, NULL, 0, 0), MATCH_NONE);
+
+    TEST_MATCH_COMMAND2("OUTPut#[:MODulation#[:AM#]]:FM#", "outp3:mod4:fm5", TRUE, (3, 4, -1, 5));
+    TEST_MATCH_COMMAND2("OUTPut#[:MODulation#]:MODulation#", "outp3:mod4", TRUE, (3, -1, 4));
     TEST_MATCH_COMMAND2("OUTPut#:MODulation#:FM#", "outp3:mod10:fm", TRUE, (3, 10, -1)); /* test numeric parameter */
     TEST_MATCH_COMMAND2("OUTPut#:MODulation#:FM#", "output3:mod10:fm", TRUE, (3, 10, -1)); /* test numeric parameter */
     TEST_MATCH_COMMAND2("OUTPut#:MODulation#:FM#", "outp30:modulation:fm5", TRUE, (30, -1, 5)); /* test numeric parameter */
