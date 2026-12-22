@@ -79,6 +79,7 @@ static scpi_expr_result_t numericRange(lex_state_t * state, scpi_bool_t * isRang
 
 /**
  * Parse entry on specified position
+ * The whole expression is validated regardless of index
  * @param context scpi context
  * @param param input parameter
  * @param index index of position (start from 0)
@@ -94,6 +95,9 @@ scpi_expr_result_t SCPI_ExprNumericListEntry(scpi_t * context, scpi_parameter_t 
     lex_state_t lex;
     int i;
     scpi_expr_result_t res = SCPI_EXPR_OK;
+    scpi_bool_t range;
+    scpi_token_t from;
+    scpi_token_t to;
 
     if (index < 0 || !isRange || !valueFrom || !valueTo || !param) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
@@ -109,19 +113,26 @@ scpi_expr_result_t SCPI_ExprNumericListEntry(scpi_t * context, scpi_parameter_t 
     lex.pos = lex.buffer;
     lex.len = param->len - 2;
 
-    for (i = 0; i <= index; i++) {
-        res = numericRange(&lex, isRange, valueFrom, valueTo);
+    /* whole expression is checked regardless of index */
+    for (i = 0;; i++) {
+        if (i == index) {
+            res = numericRange(&lex, isRange, valueFrom, valueTo);
+        } else {
+            res = numericRange(&lex, &range, &from, &to);
+        }
         if (res == SCPI_EXPR_NO_MORE && (i > 0 || !scpiLex_IsEos(&lex))) {
             res = SCPI_EXPR_ERROR;
         }
         if (res != SCPI_EXPR_OK) {
             break;
         }
-        if (i != index) {
-            if (!scpiLex_Comma(&lex, valueFrom)) {
-                res = scpiLex_IsEos(&lex) ? SCPI_EXPR_NO_MORE : SCPI_EXPR_ERROR;
-                break;
+        if (!scpiLex_Comma(&lex, &from)) {
+            if (!scpiLex_IsEos(&lex)) {
+                res = SCPI_EXPR_ERROR;
+            } else if (i < index) {
+                res = SCPI_EXPR_NO_MORE;
             }
+            break;
         }
     }
 
@@ -276,6 +287,7 @@ static scpi_expr_result_t channelRange(scpi_t * context, lex_state_t * state, sc
 
 /**
  * Parse one list entry at specific position e.g. "1!2:5!6"
+ * The whole expression is validated regardless of index
  * @param context
  * @param param
  * @param index
@@ -290,6 +302,8 @@ scpi_expr_result_t SCPI_ExprChannelListEntry(scpi_t * context, scpi_parameter_t 
     int i;
     scpi_expr_result_t res = SCPI_EXPR_OK;
     scpi_token_t token;
+    scpi_bool_t range;
+    size_t dims;
 
     if (index < 0 || !isRange || !param || !dimensions || (length && (!valuesFrom || !valuesTo))) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
@@ -312,21 +326,24 @@ scpi_expr_result_t SCPI_ExprChannelListEntry(scpi_t * context, scpi_parameter_t 
         return SCPI_EXPR_ERROR;
     }
 
-    for (i = 0; i <= index; i++) {
-        res = channelRange(context, &lex, isRange, valuesFrom, valuesTo, (i == index) ? length : 0, dimensions);
+    /* whole expression is checked regardless of index */
+    for (i = 0;; i++) {
+        if (i == index) {
+            res = channelRange(context, &lex, isRange, valuesFrom, valuesTo, length, dimensions);
+        } else {
+            res = channelRange(context, &lex, &range, NULL, NULL, 0, &dims);
+        }
         if (res != SCPI_EXPR_OK) {
             break;
         }
-        if (i != index) {
-            if (!scpiLex_Comma(&lex, &token)) {
-                if (scpiLex_IsEos(&lex)) {
-                    res = SCPI_EXPR_NO_MORE;
-                } else {
-                    SCPI_ErrorPush(context, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
-                    res = SCPI_EXPR_ERROR;
-                }
-                break;
+        if (!scpiLex_Comma(&lex, &token)) {
+            if (!scpiLex_IsEos(&lex)) {
+                SCPI_ErrorPush(context, SCPI_ERROR_EXPRESSION_PARSING_ERROR);
+                res = SCPI_EXPR_ERROR;
+            } else if (i < index) {
+                res = SCPI_EXPR_NO_MORE;
             }
+            break;
         }
     }
 
