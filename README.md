@@ -68,6 +68,8 @@ const scpi_command_t scpi_commands[] = {
 };
 ```
 
+See also `MEASure` in `examples/common/scpi-def.c`. The library and the application must be compiled with the same options.
+
 The number of parameters can be checked before the callback is called, compile with `USE_COMMAND_PARAMS=1`:
 ```c
 {.pattern = "SYSTem:VERSion?", .callback = SCPI_SystemVersionQ, .params = SCPI_PARAMS_NONE},
