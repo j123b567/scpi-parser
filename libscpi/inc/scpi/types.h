@@ -411,7 +411,12 @@ extern "C" {
 
     struct _scpi_param_list_t {
         const scpi_command_t * cmd;
-        lex_state_t lex_state;
+        /* scanner of the program data of the command, its positions are
+         * counted from data */
+        scpi_scanner_t scanner;
+        char * data;
+        size_t end;
+        int elements;
         scpi_const_buffer_t cmd_raw;
     };
     typedef struct _scpi_param_list_t scpi_param_list_t;

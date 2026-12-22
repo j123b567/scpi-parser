@@ -42,6 +42,7 @@
 #include "scpi/parser.h"
 #include "parser_private.h"
 #include "lexer_private.h"
+#include "scanner_private.h"
 #include "scpi/error.h"
 #include "scpi/constants.h"
 #include "scpi/utils.h"
@@ -123,7 +124,6 @@ static size_t writeNewLine(scpi_t * context) {
  */
 static scpi_bool_t processCommand(scpi_t * context) {
     const scpi_command_t * cmd = context->param_list.cmd;
-    lex_state_t * state = &context->param_list.lex_state;
     scpi_bool_t result = TRUE;
 
     context->cmd_error = FALSE;
@@ -149,7 +149,7 @@ static scpi_bool_t processCommand(scpi_t * context) {
     }
 
     /* set error if command callback did not read all parameters */
-    if (state->pos < (state->buffer + state->len) && !context->cmd_error) {
+    if ((context->input_count < context->param_list.elements) && !context->cmd_error) {
         SCPI_ErrorPush(context, SCPI_ERROR_PARAMETER_NOT_ALLOWED);
         result = FALSE;
     }
@@ -184,77 +184,112 @@ static match_result_t findCommandHeader(scpi_t * context, const char * header, i
 }
 
 /**
- * Parse one command line
+ * Execute one program message unit, or push -101 if the scanner rejected it
  * @param context
- * @param data - complete command line
+ * @param prev - header of the previous unit, updated for the next unit
+ * @param data - the data the scanner positions are counted from
+ * @param scanner - the scanner after the end of the unit
+ * @param unit - the unit of the scanner
+ * @param valid - the scanner accepted the unit
+ * @param result - set to FALSE if there was some error during evaluation
+ */
+static void parseUnit(scpi_t * context, scpi_token_t * prev, char * data, const scpi_scanner_t * scanner, const scpi_scan_unit_t * unit, scpi_bool_t valid, scpi_bool_t * result) {
+    scpi_param_list_t * list = &context->param_list;
+    scpi_token_t header;
+    match_result_t match;
+
+    header.type = (scpi_token_type_t) unit->header_type;
+    header.ptr = data + unit->header_start;
+    header.len = (int) unit->header_len;
+
+    if (!valid) {
+        SCPI_ErrorPush(context, SCPI_ERROR_INVALID_CHARACTER);
+        *result = FALSE;
+    }
+
+    /* a unit rejected for its data is not executed, but its header sets the path */
+    if ((header.len > 0) && (valid
+            || (((header.type == SCPI_TOKEN_COMPOUND_PROGRAM_HEADER)
+            || (header.type == SCPI_TOKEN_COMPOUND_QUERY_PROGRAM_HEADER))
+            && isWhiteSpace(header.ptr[header.len])))) {
+
+        composeCompoundCommand(prev, &header);
+
+        if (valid) {
+            match = findCommandHeader(context, header.ptr, header.len);
+            if (match == MATCH_OK) {
+
+                list->data = data;
+                list->end = scanner->pos;
+                list->elements = unit->elements;
+                scpiScan_InitData(&list->scanner, NULL, unit->data_start);
+                list->cmd_raw.data = header.ptr;
+                list->cmd_raw.position = 0;
+                list->cmd_raw.length = header.len;
+
+                *result &= processCommand(context);
+                list->cmd = NULL;
+                list->elements = 0;
+            } else {
+                /* place undefined header with error */
+                /* calculate length of errorenous header and trim separators */
+                size_t r2 = data + scanner->pos - header.ptr;
+                while (r2 > 0 && (header.ptr[r2 - 1] == '\n'
+                        || header.ptr[r2 - 1] == ';' || isWhiteSpace(header.ptr[r2 - 1]))) r2--;
+                SCPI_ErrorPushEx(context, (match == MATCH_SUFFIX_OUT_OF_RANGE)
+                        ? SCPI_ERROR_HEADER_SUFFIX_OUTOFRANGE : SCPI_ERROR_UNDEFINED_HEADER, header.ptr, r2);
+                *result = FALSE;
+            }
+        }
+        if (header.ptr[0] != '*') {
+            *prev = header;
+        }
+    }
+}
+
+/**
+ * Finish the response to a program message
+ * @param context
+ */
+static void messageEnd(scpi_t * context) {
+    /* conditionally write new line */
+    writeNewLine(context);
+    context->output_state = SCPI_OUTPUT_NONE;
+}
+
+/**
+ * Parse and execute all program message units of complete input
+ * @param context
+ * @param data - complete input, ended by END
  * @param len - command line length
  * @return FALSE if there was some error during evaluation of commands
  */
 scpi_bool_t SCPI_Parse(scpi_t * context, char * data, int len) {
     scpi_bool_t result = TRUE;
-    scpi_parser_state_t * state;
-    int r;
-    match_result_t match;
     scpi_token_t cmd_prev = {SCPI_TOKEN_UNKNOWN, NULL, 0};
+    scpi_scanner_t scanner;
+    scpi_scan_unit_t unit;
+    scpi_scan_event_t ev;
 
     if (context == NULL || len < 0) {
         return FALSE;
     }
 
-    state = &context->parser_state;
     context->output_state = SCPI_OUTPUT_NONE;
 
-    while (1) {
-        r = scpiParser_detectProgramMessageUnit(state, data, len);
-
-        if (state->programHeader.type == SCPI_TOKEN_INVALID) {
-            SCPI_ErrorPush(context, SCPI_ERROR_INVALID_CHARACTER);
-            result = FALSE;
-        } else if (state->programHeader.len > 0) {
-
-            composeCompoundCommand(&cmd_prev, &state->programHeader);
-
-            match = findCommandHeader(context, state->programHeader.ptr, state->programHeader.len);
-            if (match == MATCH_OK) {
-
-                context->param_list.lex_state.buffer = state->programData.ptr;
-                context->param_list.lex_state.pos = context->param_list.lex_state.buffer;
-                context->param_list.lex_state.len = state->programData.len;
-                context->param_list.cmd_raw.data = state->programHeader.ptr;
-                context->param_list.cmd_raw.position = 0;
-                context->param_list.cmd_raw.length = state->programHeader.len;
-
-                result &= processCommand(context);
-                context->param_list.cmd = NULL;
-                context->param_list.lex_state.len = 0;
-            } else {
-                /* place undefined header with error */
-                /* calculate length of errorenous header and trim separators */
-                char * header = state->programHeader.ptr;
-                size_t r2 = data + r - header;
-                while (r2 > 0 && (header[r2 - 1] == '\r' || header[r2 - 1] == '\n'
-                        || header[r2 - 1] == ';' || isWhiteSpace(header[r2 - 1]))) r2--;
-                SCPI_ErrorPushEx(context, (match == MATCH_SUFFIX_OUT_OF_RANGE)
-                        ? SCPI_ERROR_HEADER_SUFFIX_OUTOFRANGE : SCPI_ERROR_UNDEFINED_HEADER, header, r2);
-                result = FALSE;
-            }
-            if (state->programHeader.ptr[0] != '*') {
-                cmd_prev = state->programHeader;
+    scpiScan_Init(&scanner, &unit, 0);
+    do {
+        scpiScan_Run(&scanner, &unit, data, (size_t) len, TRUE, TRUE, &ev);
+        if (ev.type == SCPI_SCAN_UNIT) {
+            parseUnit(context, &cmd_prev, data, &scanner, &unit, ev.valid, &result);
+            if (ev.termination != SCPI_MESSAGE_TERMINATION_SEMICOLON) {
+                /* IEEE 488.2 7.6.1.5: a message starts with no header path */
+                cmd_prev.ptr = NULL;
+                cmd_prev.len = 0;
+                messageEnd(context);
             }
         }
-
-        if (r < len) {
-            data += r;
-            len -= r;
-        } else {
-            break;
-        }
-
-    }
-
-    /* conditionally write new line */
-    writeNewLine(context);
-    context->output_state = SCPI_OUTPUT_NONE;
+    } while ((ev.type != SCPI_SCAN_UNIT) || (ev.termination != SCPI_MESSAGE_TERMINATION_END));
 
     return result;
 }
@@ -726,7 +761,8 @@ static void invalidateToken(scpi_token_t * token, char * ptr) {
  * @return
  */
 scpi_bool_t SCPI_Parameter(scpi_t * context, scpi_parameter_t * parameter, scpi_bool_t mandatory) {
-    lex_state_t * state;
+    scpi_param_list_t * list;
+    scpi_scan_event_t ev;
 
     if (!parameter) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
@@ -735,9 +771,9 @@ scpi_bool_t SCPI_Parameter(scpi_t * context, scpi_parameter_t * parameter, scpi_
 
     invalidateToken(parameter, NULL);
 
-    state = &context->param_list.lex_state;
+    list = &context->param_list;
 
-    if (state->pos >= (state->buffer + state->len)) {
+    if (context->input_count >= list->elements) {
         if (mandatory) {
             SCPI_ErrorPush(context, SCPI_ERROR_MISSING_PARAMETER);
         } else {
@@ -746,18 +782,18 @@ scpi_bool_t SCPI_Parameter(scpi_t * context, scpi_parameter_t * parameter, scpi_
         }
         return FALSE;
     }
-    if (context->input_count != 0) {
-        scpiLex_Comma(state, parameter);
-        if (parameter->type != SCPI_TOKEN_COMMA) {
-            invalidateToken(parameter, NULL);
-            SCPI_ErrorPush(context, SCPI_ERROR_INVALID_SEPARATOR);
-            return FALSE;
-        }
-    }
-
     context->input_count++;
 
-    scpiParser_parseProgramData(&context->param_list.lex_state, parameter);
+    do {
+        scpiScan_Run(&list->scanner, NULL, list->data, list->end, TRUE, FALSE, &ev);
+    } while ((ev.type != SCPI_SCAN_ELEMENT) && (ev.type != SCPI_SCAN_UNIT));
+    if (ev.type != SCPI_SCAN_ELEMENT) {
+        SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
+        return FALSE;
+    }
+    parameter->type = (scpi_token_type_t) list->scanner.element_type;
+    parameter->ptr = list->data + list->scanner.element_start;
+    parameter->len = (int) (list->scanner.element_end - list->scanner.element_start);
 
     switch (parameter->type) {
         case SCPI_TOKEN_HEXNUM:
@@ -1176,7 +1212,7 @@ scpi_bool_t SCPI_ParamUInt64(scpi_t * context, uint64_t * value, scpi_bool_t man
 /**
  * Read character parameter
  * @param context
- * @param value
+ * @param value - pointer into the input buffer, valid only in the command callback
  * @param len
  * @param mandatory
  * @return
@@ -1213,7 +1249,7 @@ scpi_bool_t SCPI_ParamCharacters(scpi_t * context, const char ** value, size_t *
 /**
  * Get arbitrary block program data and returns pointer to data
  * @param context
- * @param value result pointer to data
+ * @param value result pointer to data, valid only in the command callback
  * @param len result length of data
  * @param mandatory
  * @return
