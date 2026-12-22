@@ -62,7 +62,6 @@ extern "C" {
     char * strnpbrk(const char *str, size_t size, const char *set) LOCAL;
     scpi_bool_t compareStr(const char * str1, size_t len1, const char * str2, size_t len2) LOCAL;
     match_result_t compareStrAndNum(const char * str1, size_t len1, const char * str2, size_t len2, int32_t * num) LOCAL;
-    size_t UInt32ToStrBaseSign(uint32_t val, char * str, size_t len, int8_t base, scpi_bool_t sign) LOCAL;
     size_t UInt64ToStrBaseSign(uint64_t val, char * str, size_t len, int8_t base, scpi_bool_t sign) LOCAL;
     size_t strToFloat(const char * str, size_t len, float * val) LOCAL;
     size_t strDecimalToUInt64(const char * str, size_t len, uint64_t * magnitude, scpi_bool_t * negative, scpi_bool_t * overflow) LOCAL;

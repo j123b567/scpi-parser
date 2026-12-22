@@ -219,6 +219,21 @@ static void test_UInt64ToStrBase() {
     CU_ASSERT_STRING_EQUAL(str, "1111111011011100101110101001100001110110010101000011001000010000");
 }
 
+static void test_intToStrTruncated() {
+    char str[6];
+    size_t len;
+
+    for (len = 0; len < sizeof (str); len++) {
+        memset(str, 'x', sizeof (str));
+        CU_ASSERT_EQUAL(SCPI_Int32ToStr(-123, str, len), len < 4 ? len : 4);
+        CU_ASSERT_EQUAL(memcmp(str, "-123", len < 4 ? len : 4), 0);
+        CU_ASSERT_EQUAL(str[len], 'x');
+        if (len > 4) {
+            CU_ASSERT_EQUAL(str[4], '\0');
+        }
+    }
+}
+
 static void test_scpi_dtostre() {
     const size_t strsize = 49 + 1;
     double val[] = {
@@ -930,6 +945,7 @@ int main() {
             || (NULL == CU_add_test(pSuite, "SCPI_dtostre", test_scpi_dtostre))
             || (NULL == CU_add_test(pSuite, "floatToStr", test_floatToStr))
             || (NULL == CU_add_test(pSuite, "doubleToStr", test_doubleToStr))
+            || (NULL == CU_add_test(pSuite, "integer to str truncated", test_intToStrTruncated))
             || (NULL == CU_add_test(pSuite, "strDecimalToUInt64", test_strDecimalToUInt64))
             || (NULL == CU_add_test(pSuite, "strToDouble", test_strToDouble))
             || (NULL == CU_add_test(pSuite, "strToFloat", test_strToFloat))

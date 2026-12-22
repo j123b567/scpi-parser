@@ -450,31 +450,6 @@ static const char * getBasePrefix(int8_t base) {
 }
 
 /**
- * Write signed/unsigned 32 bit integer value in specific base to the result
- * @param context
- * @param val
- * @param base
- * @param sign
- * @return
- */
-static size_t resultUInt32BaseSign(scpi_t * context, uint32_t val, int8_t base, scpi_bool_t sign) {
-    char buffer[32 + 1];
-    const char * basePrefix;
-    size_t result = 0;
-    size_t len;
-
-    len = UInt32ToStrBaseSign(val, buffer, sizeof (buffer), base, sign);
-    basePrefix = getBasePrefix(base);
-
-    result += writeDelimiter(context);
-    if (basePrefix != NULL) {
-        result += writeData(context, basePrefix, 2);
-    }
-    result += writeData(context, buffer, len);
-    return result;
-}
-
-/**
  * Write signed/unsigned 64 bit integer value in specific base to the result
  * @param context
  * @param val
@@ -506,7 +481,7 @@ static size_t resultUInt64BaseSign(scpi_t * context, uint64_t val, int8_t base, 
  * @return
  */
 size_t SCPI_ResultInt32(scpi_t * context, int32_t val) {
-    return resultUInt32BaseSign(context, val, 10, TRUE);
+    return resultUInt64BaseSign(context, (uint64_t) (int64_t) val, 10, TRUE);
 }
 
 /**
@@ -517,7 +492,7 @@ size_t SCPI_ResultInt32(scpi_t * context, int32_t val) {
  * @return
  */
 size_t SCPI_ResultUInt32Base(scpi_t * context, uint32_t val, int8_t base) {
-    return resultUInt32BaseSign(context, val, base, FALSE);
+    return resultUInt64BaseSign(context, val, base, FALSE);
 }
 
 /**
@@ -727,7 +702,7 @@ size_t SCPI_ResultArbitraryBlock(scpi_t * context, const void * data, size_t len
  * @return
  */
 size_t SCPI_ResultBool(scpi_t * context, scpi_bool_t val) {
-    return resultUInt32BaseSign(context, val ? 1 : 0, 10, FALSE);
+    return resultUInt64BaseSign(context, val ? 1 : 0, 10, FALSE);
 }
 
 /* parsing parameters */

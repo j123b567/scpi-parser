@@ -75,69 +75,6 @@ char * strnpbrk(const char *str, size_t size, const char *set) {
 }
 
 /**
- * Converts signed/unsigned 32 bit integer value to string in specific base
- * @param val   integer value
- * @param str   converted textual representation
- * @param len   string buffer length
- * @param base  output base
- * @param sign
- * @return number of bytes written to str (without '\0')
- */
-size_t UInt32ToStrBaseSign(uint32_t val, char * str, size_t len, int8_t base, scpi_bool_t sign) {
-    const char digits[] = "0123456789ABCDEF";
-
-#define ADD_CHAR(c) if (pos < len) str[pos++] = (c)
-    uint32_t x = 0;
-    int_fast8_t digit;
-    size_t pos = 0;
-    uint32_t uval = val;
-
-    if (uval == 0) {
-        ADD_CHAR('0');
-    } else {
-
-        switch (base) {
-            case 2:
-                x = 0x80000000L;
-                break;
-            case 8:
-                x = 0x40000000L;
-                break;
-            default:
-            case 10:
-                base = 10;
-                x = 1000000000L;
-                break;
-            case 16:
-                x = 0x10000000L;
-                break;
-        }
-
-        /* add sign for numbers in base 10 */
-        if (sign && ((int32_t) val < 0) && (base == 10)) {
-            uval = -val;
-            ADD_CHAR('-');
-        }
-
-        /* remove leading zeros */
-        while ((uval / x) == 0) {
-            x /= base;
-        }
-
-        do {
-            digit = (uint8_t) (uval / x);
-            ADD_CHAR(digits[digit]);
-            uval -= digit * x;
-            x /= base;
-        } while (x && (pos < len));
-    }
-
-    if (pos < len) str[pos] = 0;
-    return pos;
-#undef ADD_CHAR
-}
-
-/**
  * Converts signed 32 bit integer value to string
  * @param val   integer value
  * @param str   converted textual representation
@@ -145,7 +82,7 @@ size_t UInt32ToStrBaseSign(uint32_t val, char * str, size_t len, int8_t base, sc
  * @return number of bytes written to str (without '\0')
  */
 size_t SCPI_Int32ToStr(int32_t val, char * str, size_t len) {
-    return UInt32ToStrBaseSign((uint32_t) val, str, len, 10, TRUE);
+    return UInt64ToStrBaseSign((uint64_t) (int64_t) val, str, len, 10, TRUE);
 }
 
 /**
@@ -157,7 +94,7 @@ size_t SCPI_Int32ToStr(int32_t val, char * str, size_t len) {
  * @return number of bytes written to str (without '\0')
  */
 size_t SCPI_UInt32ToStrBase(uint32_t val, char * str, size_t len, int8_t base) {
-    return UInt32ToStrBaseSign(val, str, len, base, FALSE);
+    return UInt64ToStrBaseSign(val, str, len, base, FALSE);
 }
 
 /**
@@ -170,57 +107,37 @@ size_t SCPI_UInt32ToStrBase(uint32_t val, char * str, size_t len, int8_t base) {
  * @return number of bytes written to str (without '\0')
  */
 size_t UInt64ToStrBaseSign(uint64_t val, char * str, size_t len, int8_t base, scpi_bool_t sign) {
-    const char digits[] = "0123456789ABCDEF";
-
-#define ADD_CHAR(c) if (pos < len) str[pos++] = (c)
-    uint64_t x = 0;
-    int_fast8_t digit;
     size_t pos = 0;
-    uint64_t uval = val;
+    size_t end;
+    size_t i;
+    uint64_t x;
 
-    if (uval == 0) {
-        ADD_CHAR('0');
-    } else {
-
-        switch (base) {
-            case 2:
-                x = 0x8000000000000000ULL;
-                break;
-            case 8:
-                x = 0x8000000000000000ULL;
-                break;
-            default:
-            case 10:
-                x = 10000000000000000000ULL;
-                base = 10;
-                break;
-            case 16:
-                x = 0x1000000000000000ULL;
-                break;
-        }
-
+    if ((base != 2) && (base != 8) && (base != 16)) {
+        base = 10;
         /* add sign for numbers in base 10 */
-        if (sign && ((int64_t) val < 0) && (base == 10)) {
-            uval = -val;
-            ADD_CHAR('-');
+        if (sign && ((int64_t) val < 0)) {
+            val = 0 - val;
+            if (len > 0) {
+                str[pos++] = '-';
+            }
         }
-
-        /* remove leading zeros */
-        while ((uval / x) == 0) {
-            x /= base;
-        }
-
-        do {
-            digit = (uint8_t) (uval / x);
-            ADD_CHAR(digits[digit]);
-            uval -= digit * x;
-            x /= base;
-        } while (x && (pos < len));
     }
 
-    if (pos < len) str[pos] = 0;
-    return pos;
-#undef ADD_CHAR
+    end = pos;
+    x = val;
+    do {
+        end++;
+        x /= base;
+    } while (x > 0);
+    if (end < len) {
+        str[end] = 0;
+    }
+    for (i = end; i-- > pos; val /= base) {
+        if (i < len) {
+            str[i] = "0123456789ABCDEF"[val % base];
+        }
+    }
+    return end < len ? end : len;
 }
 
 /**
@@ -1235,7 +1152,7 @@ char * SCPI_dtostre(double __val, char * __s, size_t __ssize, unsigned char __pr
             }
             s++;
         }
-        UInt32ToStrBaseSign(decpt, s, 5, 10, 0);
+        UInt64ToStrBaseSign(decpt, s, 5, 10, 0);
         if (s[1] == 0) {
             s[2] = s[1];
             s[1] = s[0];
