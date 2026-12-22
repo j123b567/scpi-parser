@@ -754,6 +754,8 @@ static void testIEEE4882(void) {
     TEST_IEEE4882_REG(SCPI_REG_TOP, 1);
     TEST_IEEE4882("*CLS\r\n", "");
     TEST_IEEE4882_REG(SCPI_REG_TOP, 0);
+    TEST_IEEE4882_REG_SET(SCPI_REG_BADC, 1);
+    TEST_IEEE4882_REG(SCPI_REG_BADC, 1);
 #endif
 
     srq_val = 0;

@@ -249,7 +249,8 @@ void SCPI_RegSet(scpi_t * context, scpi_reg_name_t name, scpi_reg_val_t val) {
             case SCPI_REG_CLASS_PTR:
                 return;
         }
-    } while ((register_type == SCPI_REG_CLASS_COND) || (register_group.parent_reg != SCPI_REG_NONE));
+    } while ((name < SCPI_REG_COUNT)
+            && ((register_type == SCPI_REG_CLASS_COND) || (register_group.parent_reg != SCPI_REG_NONE)));
 }
 
 /**
