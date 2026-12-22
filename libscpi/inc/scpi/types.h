@@ -255,8 +255,35 @@ extern "C" {
         SCPI_MESSAGE_TERMINATION_NONE,
         SCPI_MESSAGE_TERMINATION_NL,
         SCPI_MESSAGE_TERMINATION_SEMICOLON,
+        SCPI_MESSAGE_TERMINATION_END
     };
     typedef enum _message_termination_t message_termination_t;
+
+    /* internal state of the program message scanner (scanner.c) */
+    struct _scpi_scanner_t {
+        uint8_t state;
+        uint8_t digits;
+        char quote;
+        /* scpi_token_type_t, in one byte */
+        uint8_t element_type;
+        size_t pos;
+        unsigned long length;
+        size_t element_start;
+        size_t element_end;
+    };
+    typedef struct _scpi_scanner_t scpi_scanner_t;
+
+    /* program message unit of the input scanner, the parameter scanner
+     * reads elements only */
+    struct _scpi_scan_unit_t {
+        size_t header_start;
+        size_t header_len;
+        size_t data_start;
+        int elements;
+        /* scpi_token_type_t, in one byte */
+        uint8_t header_type;
+    };
+    typedef struct _scpi_scan_unit_t scpi_scan_unit_t;
 
     struct _scpi_parser_state_t {
         scpi_token_t programHeader;

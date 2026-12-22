@@ -18,6 +18,8 @@ zephyr_library_sources(
 	../libscpi/src/minimal.c
 	../libscpi/src/parser.c
 	../libscpi/src/parser_private.h
+	../libscpi/src/scanner.c
+	../libscpi/src/scanner_private.h
 	../libscpi/src/units.c
 	../libscpi/src/utils.c
 	../libscpi/src/utils_private.h
