@@ -149,6 +149,22 @@ extern "C" {
 #define USE_CUSTOM_DTOSTRE 0
 #endif
 
+/**
+ * Range of floating point numbers in parameters and text results
+ * 0 = SCPI-99 7.2.1.4, limited to +/-9.9E+37, infinity is 9.9E+37 and NaN is 9.91E+37
+ * 1 = Full range of IEEE 754. Infinity and NaN are written as INF, -INF and NAN,
+ *     and read from INFinity, NINFinity and NAN. Default precision of results
+ *     is 9 (float) and 17 (double) digits, so that no bits are lost.
+ *     Requires snprintf.
+ */
+#ifndef USE_IEEE754_NUMBERS
+#define USE_IEEE754_NUMBERS 0
+#endif
+
+#if USE_IEEE754_NUMBERS && (HAVE_DTOSTRE || USE_CUSTOM_DTOSTRE || !HAVE_SNPRINTF)
+#error "USE_IEEE754_NUMBERS requires snprintf"
+#endif
+
 #ifndef USE_UNITS_IMPERIAL
 #define USE_UNITS_IMPERIAL 0
 #endif
@@ -221,7 +237,9 @@ extern "C" {
 #define SCPIDEFINE_strncasecmp(s1, s2, l) OUR_strncasecmp((s1), (s2), (l))
 #endif
 
-#if HAVE_DTOSTRE
+#if USE_IEEE754_NUMBERS
+#define SCPIDEFINE_floatToStr(v, s, l) snprintf((s), (l), "%.9G", (double)(v))
+#elif HAVE_DTOSTRE
 #define SCPIDEFINE_floatToStr(v, s, l) dtostre((double)(v), (s), 6, DTOSTR_PLUS_SIGN | DTOSTR_ALWAYS_SIGN | DTOSTR_UPPERCASE)
 #elif USE_CUSTOM_DTOSTRE
 #define SCPIDEFINE_floatToStr(v, s, l) SCPI_dtostre((v), (s), (l), 6, SCPI_DTOSTRE_UPPERCASE)
@@ -231,7 +249,9 @@ extern "C" {
 #define SCPIDEFINE_floatToStr(v, s, l) SCPI_dtostre((v), (s), (l), 6, SCPI_DTOSTRE_UPPERCASE)
 #endif
 
-#if HAVE_DTOSTRE
+#if USE_IEEE754_NUMBERS
+#define SCPIDEFINE_doubleToStr(v, s, l) snprintf((s), (l), "%.17G", (v))
+#elif HAVE_DTOSTRE
 #define SCPIDEFINE_doubleToStr(v, s, l) dtostre((v), (s), 15, DTOSTR_PLUS_SIGN | DTOSTR_ALWAYS_SIGN | DTOSTR_UPPERCASE)
 #elif USE_CUSTOM_DTOSTRE
 #define SCPIDEFINE_doubleToStr(v, s, l) SCPI_dtostre((v), (s), (l), 15, SCPI_DTOSTRE_UPPERCASE)

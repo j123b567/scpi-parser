@@ -343,11 +343,19 @@ static void test_floatToStr() {
 
     for (i = 0; i < N; i++) {
         len = SCPI_FloatToStr(val[i], str, max);
-        sprintf(ref, "%G", val[i]);
+        sprintf(ref, USE_IEEE754_NUMBERS ? "%.9G" : "%G", val[i]);
         CU_ASSERT(len == strlen(ref));
         CU_ASSERT_STRING_EQUAL(str, ref);
     }
 
+#if USE_IEEE754_NUMBERS
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(FLT_MAX, str, max), str), "3.40282347E+38");
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(-FLT_MAX, str, max), str), "-3.40282347E+38");
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(INFINITY, str, max), str), "INF");
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(-INFINITY, str, max), str), "-INF");
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(NAN, str, max), str), "NAN");
+    CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(-NAN, str, max), str), "NAN");
+#else
     CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(FLT_MAX, str, max), str), "9.9E+37");
     CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(-FLT_MAX, str, max), str), "-9.9E+37");
     CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(9.9e37f, str, max), str), "9.9E+37");
@@ -362,6 +370,7 @@ static void test_floatToStr() {
 #ifdef NAN
     CU_ASSERT_STRING_EQUAL((SCPI_FloatToStr(NAN, str, max), str), "9.91E+37");
 #endif
+#endif /* USE_IEEE754_NUMBERS */
 }
 
 static void test_doubleToStr() {
@@ -375,11 +384,21 @@ static void test_doubleToStr() {
 
     for (i = 0; i < N; i++) {
         len = SCPI_DoubleToStr(val[i], str, max);
-        sprintf(ref, "%.15lG", val[i]);
+        sprintf(ref, USE_IEEE754_NUMBERS ? "%.17G" : "%.15G", val[i]);
         CU_ASSERT(len == strlen(ref));
         CU_ASSERT_STRING_EQUAL(str, ref);
     }
 
+#if USE_IEEE754_NUMBERS
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(DBL_MAX, str, max), str), "1.7976931348623157E+308");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(-DBL_MAX, str, max), str), "-1.7976931348623157E+308");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(4.9406564584124654e-324, str, max), str), "4.9406564584124654E-324");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(INFINITY, str, max), str), "INF");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(-INFINITY, str, max), str), "-INF");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(NAN, str, max), str), "NAN");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(-NAN, str, max), str), "NAN");
+    CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(-INFINITY, str, 3), str), "-I");
+#else
     CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(DBL_MAX, str, max), str), "9.9E+37");
     CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(-DBL_MAX, str, max), str), "-9.9E+37");
     CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(1e38, str, max), str), "9.9E+37");
@@ -394,6 +413,7 @@ static void test_doubleToStr() {
 #ifdef NAN
     CU_ASSERT_STRING_EQUAL((SCPI_DoubleToStr(NAN, str, max), str), "9.91E+37");
 #endif
+#endif /* USE_IEEE754_NUMBERS */
 }
 
 static size_t strDecimalToUInt64(const char * str, size_t len, uint64_t * val, scpi_bool_t * negative, scpi_bool_t * overflow) {

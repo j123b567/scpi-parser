@@ -489,7 +489,7 @@ scpi_bool_t SCPI_ParamNumber(scpi_t * context, const scpi_choice_def_t * special
                 result = transformNumber(context, token.ptr, token.len, &number);
             }
             /* SCPI-99 7.2 */
-            if (result && (number.content.value > SCPI_STD_INFINITY || number.content.value < -SCPI_STD_INFINITY)) {
+            if (result && (number.content.value > MAX_DOUBLE_VALUE || number.content.value < -MAX_DOUBLE_VALUE)) {
                 SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
                 result = FALSE;
             }

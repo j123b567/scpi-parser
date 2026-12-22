@@ -1141,6 +1141,34 @@ scpi_bool_t SCPI_ParamToUInt64(scpi_t * context, scpi_parameter_t * parameter, u
 }
 
 /**
+ * Convert INFinity, NINFinity and NAN to double
+ * @param parameter
+ * @param value result
+ * @return TRUE if succesful, always FALSE if USE_IEEE754_NUMBERS is 0
+ */
+static scpi_bool_t specialToDouble(const scpi_parameter_t * parameter, double * value) {
+#if USE_IEEE754_NUMBERS
+    if (parameter->type != SCPI_TOKEN_PROGRAM_MNEMONIC) {
+        return FALSE;
+    }
+    if (matchPattern("INFinity", parameter->ptr, parameter->len, NULL) == MATCH_OK) {
+        *value = INFINITY;
+    } else if (matchPattern("NINFinity", parameter->ptr, parameter->len, NULL) == MATCH_OK) {
+        *value = -INFINITY;
+    } else if (matchPattern("NAN", parameter->ptr, parameter->len, NULL) == MATCH_OK) {
+        *value = NAN;
+    } else {
+        return FALSE;
+    }
+    return TRUE;
+#else
+    (void) parameter;
+    (void) value;
+    return FALSE;
+#endif
+}
+
+/**
  * Convert parameter to float (32 bit)
  * @param context
  * @param parameter
@@ -1151,6 +1179,7 @@ scpi_bool_t SCPI_ParamToFloat(scpi_t * context, scpi_parameter_t * parameter, fl
     scpi_bool_t result;
     uint32_t valint;
     float val;
+    double special;
     scpi_decimal_t decimal;
 
     if (!value) {
@@ -1174,7 +1203,7 @@ scpi_bool_t SCPI_ParamToFloat(scpi_t * context, scpi_parameter_t * parameter, fl
                 val = doubleToFloat(decimalToDouble(&decimal));
             }
             /* SCPI-99 7.2 */
-            if (result && (val > (float) SCPI_STD_INFINITY || val < -(float) SCPI_STD_INFINITY)) {
+            if (result && (val > MAX_FLOAT_VALUE || val < -MAX_FLOAT_VALUE)) {
                 SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
                 result = FALSE;
             }
@@ -1183,7 +1212,10 @@ scpi_bool_t SCPI_ParamToFloat(scpi_t * context, scpi_parameter_t * parameter, fl
             }
             break;
         default:
-            result = FALSE;
+            result = specialToDouble(parameter, &special);
+            if (result) {
+                *value = (float) special;
+            }
     }
     return result;
 }
@@ -1222,7 +1254,7 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
                 val = decimalToDouble(&decimal);
             }
             /* SCPI-99 7.2 */
-            if (result && (val > SCPI_STD_INFINITY || val < -SCPI_STD_INFINITY)) {
+            if (result && (val > MAX_DOUBLE_VALUE || val < -MAX_DOUBLE_VALUE)) {
                 SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
                 result = FALSE;
             }
@@ -1231,7 +1263,7 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
             }
             break;
         default:
-            result = FALSE;
+            result = specialToDouble(parameter, value);
     }
     return result;
 }
@@ -1242,9 +1274,12 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
  * @param value - checked not to be NULL before the parameter is read
  * @param param
  * @param mandatory
+ * @param floating - accept also numbers of specialToDouble
  * @return
  */
-static scpi_bool_t ParamNumeric(scpi_t * context, const void * value, scpi_parameter_t * param, scpi_bool_t mandatory) {
+static scpi_bool_t ParamNumeric(scpi_t * context, const void * value, scpi_parameter_t * param, scpi_bool_t mandatory, scpi_bool_t floating) {
+    double special;
+
     if (!value) {
         SCPI_ErrorPush(context, SCPI_ERROR_SYSTEM_ERROR);
         return FALSE;
@@ -1252,7 +1287,7 @@ static scpi_bool_t ParamNumeric(scpi_t * context, const void * value, scpi_param
     if (!SCPI_Parameter(context, param, mandatory)) {
         return FALSE;
     }
-    if (!SCPI_ParamIsNumber(param, FALSE)) {
+    if (!SCPI_ParamIsNumber(param, FALSE) && !(floating && specialToDouble(param, &special))) {
         SCPI_ErrorPush(context, SCPI_ParamIsNumber(param, TRUE) ? SCPI_ERROR_SUFFIX_NOT_ALLOWED : SCPI_ERROR_DATA_TYPE_ERROR);
         return FALSE;
     }
@@ -1269,7 +1304,7 @@ static scpi_bool_t ParamNumeric(scpi_t * context, const void * value, scpi_param
 scpi_bool_t SCPI_ParamFloat(scpi_t * context, float * value, scpi_bool_t mandatory) {
     scpi_parameter_t param;
 
-    return ParamNumeric(context, value, &param, mandatory)
+    return ParamNumeric(context, value, &param, mandatory, TRUE)
             && SCPI_ParamToFloat(context, &param, value);
 }
 
@@ -1283,7 +1318,7 @@ scpi_bool_t SCPI_ParamFloat(scpi_t * context, float * value, scpi_bool_t mandato
 scpi_bool_t SCPI_ParamDouble(scpi_t * context, double * value, scpi_bool_t mandatory) {
     scpi_parameter_t param;
 
-    return ParamNumeric(context, value, &param, mandatory)
+    return ParamNumeric(context, value, &param, mandatory, TRUE)
             && SCPI_ParamToDouble(context, &param, value);
 }
 
@@ -1298,7 +1333,7 @@ scpi_bool_t SCPI_ParamDouble(scpi_t * context, double * value, scpi_bool_t manda
 static scpi_bool_t ParamSignUInt32(scpi_t * context, uint32_t * value, scpi_bool_t mandatory, scpi_bool_t sign) {
     scpi_parameter_t param;
 
-    return ParamNumeric(context, value, &param, mandatory)
+    return ParamNumeric(context, value, &param, mandatory, FALSE)
             && ParamSignToUInt32(context, &param, value, sign);
 }
 
@@ -1313,7 +1348,7 @@ static scpi_bool_t ParamSignUInt32(scpi_t * context, uint32_t * value, scpi_bool
 static scpi_bool_t ParamSignUInt64(scpi_t * context, uint64_t * value, scpi_bool_t mandatory, scpi_bool_t sign) {
     scpi_parameter_t param;
 
-    return ParamNumeric(context, value, &param, mandatory)
+    return ParamNumeric(context, value, &param, mandatory, FALSE)
             && ParamSignToUInt64(context, &param, value, sign);
 }
 

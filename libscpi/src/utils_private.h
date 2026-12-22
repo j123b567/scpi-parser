@@ -38,8 +38,10 @@
 #ifndef SCPI_UTILS_PRIVATE_H
 #define	SCPI_UTILS_PRIVATE_H
 
+#include <float.h>
 #include <stdint.h>
 #include "scpi/config.h"
+#include "scpi/constants.h"
 #include "scpi/types.h"
 
 #ifdef	__cplusplus
@@ -50,6 +52,15 @@ extern "C" {
 #define LOCAL __attribute__((visibility ("hidden")))
 #else
 #define LOCAL
+#endif
+
+    /* Maximum magnitude of numeric program data, SCPI-99 7.2 */
+#if USE_IEEE754_NUMBERS
+#define MAX_FLOAT_VALUE FLT_MAX
+#define MAX_DOUBLE_VALUE DBL_MAX
+#else
+#define MAX_FLOAT_VALUE ((float) SCPI_STD_INFINITY)
+#define MAX_DOUBLE_VALUE SCPI_STD_INFINITY
 #endif
 
     enum _match_result_t {

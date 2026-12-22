@@ -111,6 +111,8 @@ Arrays are read by `SCPI_ParamArrayXXX` from a list of values, or from one arbit
 
 Results of `SCPI_ResultFloat` and `SCPI_ResultDouble` have 6 and 15 significant digits. Use `SCPI_ResultFloatN` and `SCPI_ResultDoubleN` to select the number of digits.
 
+Numbers are limited to ±9.9E+37 by SCPI-99, infinity is `9.9E+37` and NaN is `9.91E+37`. Compile with `USE_IEEE754_NUMBERS=1` for the full range of IEEE 754. Infinity and NaN are then written as `INF`, `-INF` and `NAN`, `SCPI_ParamFloat` and `SCPI_ParamDouble` accept `INFinity`, `NINFinity` and `NAN`, and `SCPI_ResultFloat` and `SCPI_ResultDouble` write 9 and 17 digits, so no precision is lost.
+
 The accepted syntax is described in [doc/scpi.abnf](doc/scpi.abnf).
 
 **Input processing**
