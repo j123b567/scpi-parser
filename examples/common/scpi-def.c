@@ -231,6 +231,23 @@ struct _scpi_channel_value_t {
 };
 typedef struct _scpi_channel_value_t scpi_channel_value_t;
 
+/* TEST:ARRay? [<value>{,<value>}] */
+static scpi_result_t TEST_ArrayQ(scpi_t * context) {
+    double data[10] = {0.5, -1, 1.0 / 3};
+    size_t count;
+
+    if (!SCPI_ParamArrayDouble(context, data, 10, &count, SCPI_FORMAT_SELECTED, FALSE)) {
+        if (SCPI_ParamErrorOccurred(context)) {
+            return SCPI_RES_ERR;
+        }
+    }
+    if (count == 0) {
+        count = 3;
+    }
+    SCPI_ResultArrayDouble(context, data, count, SCPI_FORMAT_SELECTED);
+    return SCPI_RES_OK;
+}
+
 /**
  * @brief
  * parses lists
@@ -452,6 +469,12 @@ const scpi_command_t scpi_commands[] = {
     {.pattern = "STATus:PRESet", .callback = SCPI_StatusPreset,},
 
     /* DMM */
+    /* format of TEST:ARRay? */
+    {.pattern = "FORMat[:DATA]", .callback = SCPI_FormatData,},
+    {.pattern = "FORMat[:DATA]?", .callback = SCPI_FormatDataQ,},
+    {.pattern = "FORMat:BORDer", .callback = SCPI_FormatBorder,},
+    {.pattern = "FORMat:BORDer?", .callback = SCPI_FormatBorderQ,},
+
     {.pattern = "CONFigure:VOLTage:DC", .callback = DMM_ConfigureVoltageDc,},
 #if USE_COMMAND_SUBTABLES
     {.pattern = "MEASure", .commands = measure_commands,},
@@ -478,6 +501,7 @@ const scpi_command_t scpi_commands[] = {
     {.pattern = "TEST#:NUMbers#", .callback = TEST_Numbers,},
     {.pattern = "TEST:TEXT", .callback = TEST_Text,},
     {.pattern = "TEST:ARBitrary?", .callback = TEST_ArbQ,},
+    {.pattern = "TEST:ARRay?", .callback = TEST_ArrayQ,},
     {.pattern = "TEST:CHANnellist", .callback = TEST_Chanlst,},
 
     SCPI_CMD_LIST_END

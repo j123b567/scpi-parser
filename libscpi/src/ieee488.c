@@ -39,6 +39,7 @@
 #include "scpi/ieee488.h"
 #include "scpi/minimal.h"
 #include "scpi/error.h"
+#include "parser_private.h"
 #include "scpi/constants.h"
 
 #include <stdio.h>
@@ -409,6 +410,9 @@ scpi_result_t SCPI_CoreOpcQ(scpi_t * context) {
  * @return 
  */
 scpi_result_t SCPI_CoreRst(scpi_t * context) {
+    if (context) {
+        formatReset(context);
+    }
     if (context && context->interface && context->interface->reset) {
         return context->interface->reset(context);
     }

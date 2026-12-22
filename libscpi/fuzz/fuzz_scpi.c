@@ -270,7 +270,7 @@ static scpi_result_t ParamArray(scpi_t * context) {
     if (sel < 0) {
         sel = 0;
     }
-    format = (scpi_array_format_t) ((sel / 6) % 3);
+    format = (scpi_array_format_t) ((sel / 6) % 4);
     switch (sel % 6) {
         case 0:
             if (SCPI_ParamArrayInt32(context, i32, ARRAY_SIZE, &n, format, FALSE)) {
@@ -459,6 +459,10 @@ static const scpi_command_t fuzz_commands[] = {
     {.pattern = "STATus:QUEStionable:ENABle", .callback = SCPI_StatusQuestionableEnable,},
     {.pattern = "STATus:QUEStionable:ENABle?", .callback = SCPI_StatusQuestionableEnableQ,},
     {.pattern = "STATus:PRESet", .callback = SCPI_StatusPreset,},
+    {.pattern = "FORMat[:DATA]", .callback = SCPI_FormatData,},
+    {.pattern = "FORMat[:DATA]?", .callback = SCPI_FormatDataQ,},
+    {.pattern = "FORMat:BORDer", .callback = SCPI_FormatBorder,},
+    {.pattern = "FORMat:BORDer?", .callback = SCPI_FormatBorderQ,},
     {.pattern = "PARam:INT[32]", .callback = ParamInt32,},
     {.pattern = "PARam:UINT[32]", .callback = ParamUInt32,},
     {.pattern = "PARam:INT64", .callback = ParamInt64,},

@@ -45,6 +45,13 @@ extern "C" {
 #endif
 
     scpi_bool_t paramToDecimal(scpi_t * context, const scpi_parameter_t * parameter, scpi_decimal_t * decimal) LOCAL;
+    size_t produceResultArrayBinary(scpi_t * context, const void * array, size_t count, size_t item_size, scpi_array_format_t format) LOCAL;
+
+    /* format.c */
+    scpi_bool_t convertNumber(const void * src, scpi_data_type_t src_type, size_t src_size, void * dst, scpi_data_type_t dst_type, size_t dst_size) LOCAL;
+    scpi_bool_t isBlockType(scpi_data_type_t type) LOCAL;
+    size_t resultArraySelected(scpi_t * context, const void * array, size_t count, scpi_data_type_t type, size_t item_size) LOCAL;
+    void formatReset(scpi_t * context) LOCAL;
 
 #ifdef	__cplusplus
 }

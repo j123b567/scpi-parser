@@ -176,6 +176,11 @@ static const scpi_command_t scpi_commands[] = {
     { .pattern = "TEST:EMPTY?", .callback = SCPI_Stub,},
 
     { .pattern = "SAMple", .callback = SCPI_Sample,},
+
+    {.pattern = "FORMat[:DATA]", .callback = SCPI_FormatData,},
+    {.pattern = "FORMat[:DATA]?", .callback = SCPI_FormatDataQ,},
+    {.pattern = "FORMat:BORDer", .callback = SCPI_FormatBorder,},
+    {.pattern = "FORMat:BORDer?", .callback = SCPI_FormatBorderQ,},
     SCPI_CMD_LIST_END
 };
 
@@ -2391,6 +2396,152 @@ static void testParamArrayBlock(void) {
     CU_ASSERT_EQUAL(value[0], 7);
 }
 
+#define TEST_FORMAT(cmd, output, expected_error) do {           \
+    scpi_error_t errCode;                                       \
+    SCPI_CoreCls(&scpi_context);                                \
+    output_buffer_clear();                                      \
+    SCPI_Input(&scpi_context, cmd "\n", strlen(cmd) + 1);       \
+    CU_ASSERT_STRING_EQUAL(output_buffer, output);              \
+    SCPI_ErrorPop(&scpi_context, &errCode);                     \
+    CU_ASSERT_EQUAL(errCode.error_code, expected_error);        \
+    CU_ASSERT_EQUAL(SCPI_ErrorCount(&scpi_context), 0);         \
+} while(0)
+
+static void testFormatCommands(void) {
+    scpi_context.output_state = SCPI_OUTPUT_NONE;
+    TEST_FORMAT("*RST;:FORM?;FORM:BORD?", "ASC,0;NORM" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM REAL;FORM?", "REAL,64" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM:DATA REAL,32;DATA?", "REAL,32" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM INTEGER;FORM?", "INT,16" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM UINT;FORM?", "UINT,16" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM UINT,64;FORM?", "UINT,64" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM INT,8;FORM?", "INT,8" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM HEX;FORM?", "HEX,0" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM OCT,22;FORM?", "OCT,22" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM BIN,64;FORM?", "BIN,64" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM ASC,7.6;FORM?", "ASC,8" SCPI_LINE_ENDING, 0);
+    TEST_FORMAT("FORM:BORD SWAP;BORD?", "SWAP" SCPI_LINE_ENDING, 0);
+
+    /* the state is not changed by an error */
+    TEST_FORMAT("FORM", "", SCPI_ERROR_MISSING_PARAMETER);
+    TEST_FORMAT("FORM PACK", "", SCPI_ERROR_ILLEGAL_PARAMETER_VALUE);
+    TEST_FORMAT("FORM 1", "", SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_FORMAT("FORM REAL,16", "", SCPI_ERROR_ILLEGAL_PARAMETER_VALUE);
+    TEST_FORMAT("FORM INT,64", "", SCPI_ERROR_ILLEGAL_PARAMETER_VALUE);
+    TEST_FORMAT("FORM UINT,12", "", SCPI_ERROR_ILLEGAL_PARAMETER_VALUE);
+    TEST_FORMAT("FORM ASC,-1", "", SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_FORMAT("FORM ASC,18", "", SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_FORMAT("FORM HEX,17", "", SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_FORMAT("FORM OCT,23", "", SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_FORMAT("FORM BIN,65", "", SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_FORMAT("FORM REAL,ABC", "", SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_FORMAT("FORM:BORD ABC", "", SCPI_ERROR_ILLEGAL_PARAMETER_VALUE);
+    TEST_FORMAT("FORM?;FORM:BORD?", "ASC,8;SWAP" SCPI_LINE_ENDING, 0);
+
+    TEST_FORMAT("*RST;:FORM?;FORM:BORD?", "ASC,0;NORM" SCPI_LINE_ENDING, 0);
+}
+
+#define TEST_RESULT_SELECTED(format, func, array, expected) do {                       \
+    SCPI_Input(&scpi_context, "*RST;:FORM " format "\n", strlen(format) + 12);          \
+    output_buffer_clear();                                                              \
+    scpi_context.output_state = SCPI_OUTPUT_NONE;                                       \
+    CU_ASSERT_EQUAL(func(&scpi_context, array, _countof(array), SCPI_FORMAT_SELECTED), sizeof (expected) - 1); \
+    CU_ASSERT_EQUAL(output_buffer_pos, sizeof (expected) - 1);                          \
+    CU_ASSERT_EQUAL(memcmp(output_buffer, expected, sizeof (expected) - 1), 0);         \
+    CU_ASSERT_EQUAL(scpi_context.arbitrary_remaining, 0);                               \
+} while(0)
+
+static void testResultArraySelected(void) {
+    const int8_t i8[] = {-1, 5};
+    const uint8_t u8[] = {255};
+    const int16_t i16[] = {-300, 7};
+    const uint16_t u16[] = {65535};
+    const int32_t i32[] = {-40000, 7, 40000};
+    const uint32_t u32[] = {4294967295UL};
+    const int64_t i64[] = {-5, 0x7FFFFFFFFFFFFFFFLL};
+    const uint64_t u64[] = {18446744073709551615ULL};
+    /* rounded twice if converted to float through double */
+    const int64_t i64_tie[] = {1152921573326323713LL};
+    const uint64_t u64_tie[] = {9223372586610589697ULL};
+    const float f[] = {1.5f, -2};
+    const double d[] = {1.0 / 3, -2.5, 1e300};
+    const double special[] = {NAN, INFINITY, -INFINITY};
+
+    SCPI_CoreCls(&scpi_context);
+
+    TEST_RESULT_SELECTED("ASC", SCPI_ResultArrayInt8, i8, "-1,5");
+    TEST_RESULT_SELECTED("ASC,1", SCPI_ResultArrayInt32, i32, "-40000,7,40000");
+    TEST_RESULT_SELECTED("ASC", SCPI_ResultArrayInt64, i64, "-5,9223372036854775807");
+    TEST_RESULT_SELECTED("ASC", SCPI_ResultArrayUInt64, u64, "18446744073709551615");
+    TEST_RESULT_SELECTED("ASC,4", SCPI_ResultArrayFloat, f, "1.5,-2");
+#if !USE_IEEE754_NUMBERS
+    TEST_RESULT_SELECTED("ASC", SCPI_ResultArrayDouble, d, "0.333333333333333,-2.5,9.9E+37");
+    TEST_RESULT_SELECTED("ASC,4", SCPI_ResultArrayDouble, d, "0.3333,-2.5,9.9E+37");
+#endif
+
+    TEST_RESULT_SELECTED("REAL,32", SCPI_ResultArrayFloat, f, "#18" "\x3F\xC0\x00\x00" "\xC0\x00\x00\x00");
+    TEST_RESULT_SELECTED("REAL,32;FORM:BORD SWAP", SCPI_ResultArrayFloat, f, "#18" "\x00\x00\xC0\x3F" "\x00\x00\x00\xC0");
+    TEST_RESULT_SELECTED("REAL", SCPI_ResultArrayFloat, f, "#216" "\x3F\xF8\0\0\0\0\0\0" "\xC0\0\0\0\0\0\0\0");
+    TEST_RESULT_SELECTED("REAL;FORM:BORD SWAP", SCPI_ResultArrayFloat, f, "#216" "\0\0\0\0\0\0\xF8\x3F" "\0\0\0\0\0\0\0\xC0");
+    TEST_RESULT_SELECTED("REAL,32", SCPI_ResultArrayDouble, d, "#212" "\x3E\xAA\xAA\xAB" "\xC0\x20\x00\x00" "\x7F\x80\x00\x00");
+    TEST_RESULT_SELECTED("REAL,32", SCPI_ResultArrayInt16, i16, "#18" "\xC3\x96\x00\x00" "\x40\xE0\x00\x00");
+    TEST_RESULT_SELECTED("REAL,32", SCPI_ResultArrayInt64, i64_tie, "#14" "\x5D\x80\x00\x01");
+    TEST_RESULT_SELECTED("REAL,32", SCPI_ResultArrayUInt64, u64_tie, "#14" "\x5F\x00\x00\x01");
+    TEST_RESULT_SELECTED("REAL", SCPI_ResultArrayUInt64, u64, "#18" "\x43\xF0\0\0\0\0\0\0");
+
+    TEST_RESULT_SELECTED("INT", SCPI_ResultArrayInt32, i32, "#16" "\x80\x00" "\x00\x07" "\x7F\xFF");
+    TEST_RESULT_SELECTED("INT;FORM:BORD SWAP", SCPI_ResultArrayInt32, i32, "#16" "\x00\x80" "\x07\x00" "\xFF\x7F");
+    TEST_RESULT_SELECTED("INT", SCPI_ResultArrayInt16, i16, "#14" "\xFE\xD4" "\x00\x07");
+    TEST_RESULT_SELECTED("INT,8", SCPI_ResultArrayUInt8, u8, "#11" "\x7F");
+    TEST_RESULT_SELECTED("INT,32", SCPI_ResultArrayInt8, i8, "#18" "\xFF\xFF\xFF\xFF" "\x00\x00\x00\x05");
+    TEST_RESULT_SELECTED("INT", SCPI_ResultArrayDouble, d, "#16" "\x00\x00" "\xFF\xFD" "\x7F\xFF");
+    TEST_RESULT_SELECTED("INT", SCPI_ResultArrayDouble, special, "#16" "\x7F\xFF" "\x7F\xFF" "\x80\x00");
+    TEST_RESULT_SELECTED("UINT", SCPI_ResultArrayInt16, i16, "#14" "\x00\x00" "\x00\x07");
+    TEST_RESULT_SELECTED("UINT,32", SCPI_ResultArrayUInt16, u16, "#14" "\x00\x00\xFF\xFF");
+    TEST_RESULT_SELECTED("UINT,64", SCPI_ResultArrayDouble, d, "#224" "\0\0\0\0\0\0\0\0" "\0\0\0\0\0\0\0\0" "\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF");
+
+    TEST_RESULT_SELECTED("HEX", SCPI_ResultArrayInt8, i8, "#HFF,#H5");
+    TEST_RESULT_SELECTED("HEX,4", SCPI_ResultArrayInt8, i8, "#H00FF,#H0005");
+    TEST_RESULT_SELECTED("HEX,1", SCPI_ResultArrayUInt32, u32, "#HFFFFFFFF");
+    TEST_RESULT_SELECTED("HEX", SCPI_ResultArrayFloat, f, "#H2,#HFFFFFFFFFFFFFFFE");
+    TEST_RESULT_SELECTED("OCT,4", SCPI_ResultArrayUInt8, u8, "#Q0377");
+    TEST_RESULT_SELECTED("BIN,4", SCPI_ResultArrayInt8, i8, "#B11111111,#B0101");
+    TEST_RESULT_SELECTED("BIN,64", SCPI_ResultArrayUInt8, u8, "#B0000000000000000000000000000000000000000000000000000000011111111");
+
+    SCPI_CoreRst(&scpi_context);
+    CU_ASSERT_EQUAL(SCPI_ErrorCount(&scpi_context), 0);
+}
+
+#define TEST_PARAM_SELECTED(format, T, func, data, expected_value, expected_error_code) do { \
+    SCPI_Input(&scpi_context, "*RST;:FORM " format "\n", strlen(format) + 12);          \
+    TEST_ParamArrayBlock(T, func, data, SCPI_FORMAT_SELECTED, expected_value, expected_error_code); \
+} while(0)
+
+static void testParamArraySelected(void) {
+    TEST_PARAM_SELECTED("ASC", double, SCPI_ParamArrayDouble, "1.5,2", (1.5, 2), 0);
+    TEST_PARAM_SELECTED("ASC", double, SCPI_ParamArrayDouble, "#18" "01234567", (0), SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_PARAM_SELECTED("HEX", double, SCPI_ParamArrayDouble, "#18" "01234567", (0), SCPI_ERROR_DATA_TYPE_ERROR);
+    TEST_PARAM_SELECTED("REAL", double, SCPI_ParamArrayDouble, "1.5,#H10", (1.5, 16), 0);
+    TEST_PARAM_SELECTED("REAL", double, SCPI_ParamArrayDouble, "#18" "\x3F\xF8\0\0\0\0\0\0", (1.5), 0);
+    TEST_PARAM_SELECTED("REAL;FORM:BORD SWAP", double, SCPI_ParamArrayDouble, "#18" "\0\0\0\0\0\0\xF8\x3F", (1.5), 0);
+    TEST_PARAM_SELECTED("REAL,32", double, SCPI_ParamArrayDouble, "#18" "\x3F\xC0\0\0" "\xC0\0\0\0", (1.5, -2), 0);
+    TEST_PARAM_SELECTED("REAL,32", int32_t, SCPI_ParamArrayInt32, "#18" "\x3F\xC0\0\0" "\xC0\0\0\0", (2, -2), 0);
+    TEST_PARAM_SELECTED("REAL,32", uint32_t, SCPI_ParamArrayUInt32, "#18" "\x3F\xC0\0\0" "\xC0\0\0\0", (0), SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_PARAM_SELECTED("REAL,32", int32_t, SCPI_ParamArrayInt32, "#14" "\x7F\xC0\0\0", (0), SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_PARAM_SELECTED("REAL", float, SCPI_ParamArrayFloat, "#18" "\x7E\x37\0\0\0\0\0\0", (0), SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_PARAM_SELECTED("REAL", float, SCPI_ParamArrayFloat, "#18" "\xFF\xF0\0\0\0\0\0\0", (-INFINITY), 0);
+    TEST_PARAM_SELECTED("INT", int32_t, SCPI_ParamArrayInt32, "#16" "\xFF\xFB" "\x00\x07" "\x80\x00", (-5, 7, -32768), 0);
+    TEST_PARAM_SELECTED("INT;FORM:BORD SWAP", int64_t, SCPI_ParamArrayInt64, "#14" "\xFB\xFF" "\x07\x00", (-5, 7), 0);
+    TEST_PARAM_SELECTED("INT,8", float, SCPI_ParamArrayFloat, "#13" "\xFB\x07\x80", (-5, 7, -128), 0);
+    TEST_PARAM_SELECTED("INT,8", uint64_t, SCPI_ParamArrayUInt64, "#11" "\xFB", (0), SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_PARAM_SELECTED("UINT,8", int32_t, SCPI_ParamArrayInt32, "#11" "\xFB", (251), 0);
+    TEST_PARAM_SELECTED("UINT,64", uint64_t, SCPI_ParamArrayUInt64, "#18" "\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF", (18446744073709551615ULL), 0);
+    TEST_PARAM_SELECTED("UINT,64", int64_t, SCPI_ParamArrayInt64, "#18" "\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF", (0), SCPI_ERROR_DATA_OUT_OF_RANGE);
+    TEST_PARAM_SELECTED("INT", int32_t, SCPI_ParamArrayInt32, "#13" "012", (0), SCPI_ERROR_INVALID_BLOCK_DATA);
+    TEST_PARAM_SELECTED("INT,8", int32_t, SCPI_ParamArrayInt32, "#14" "0123", (0), SCPI_ERROR_TOO_MUCH_DATA);
+    SCPI_CoreRst(&scpi_context);
+}
+
 #if USE_IEEE754_NUMBERS
 static void testIEEE754Numbers(void) {
     const double values[] = {0.1, 1.0 / 3, 5e-324, 1.7976931348623157e308, -2.2250738585072014e-308, 1e23, INFINITY, -INFINITY};
@@ -2933,6 +3084,9 @@ int main() {
             || (NULL == CU_add_test(pSuite, "SCPI_ResultArray", testResultArray))
             || (NULL == CU_add_test(pSuite, "SCPI_ParamArray", testParamArray))
             || (NULL == CU_add_test(pSuite, "SCPI_ParamArray block", testParamArrayBlock))
+            || (NULL == CU_add_test(pSuite, "FORMat commands", testFormatCommands))
+            || (NULL == CU_add_test(pSuite, "SCPI_ResultArray selected format", testResultArraySelected))
+            || (NULL == CU_add_test(pSuite, "SCPI_ParamArray selected format", testParamArraySelected))
 #if USE_IEEE754_NUMBERS
             || (NULL == CU_add_test(pSuite, "IEEE 754 numbers", testIEEE754Numbers))
 #endif

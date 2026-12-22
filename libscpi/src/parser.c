@@ -337,6 +337,7 @@ void SCPI_Init(scpi_t * context,
     context->buffer.data = input_buffer;
     context->buffer.length = input_buffer_length;
     context->buffer.position = 0;
+    formatReset(context);
     SCPI_ErrorInit(context, error_queue_data, error_queue_size);
 }
 
@@ -1727,7 +1728,7 @@ scpi_bool_t SCPI_ParamErrorOccurred(scpi_t * context) {
  * @param format
  * @return
  */
-static size_t produceResultArrayBinary(scpi_t * context, const void * array, size_t count, size_t item_size, scpi_array_format_t format) {
+size_t produceResultArrayBinary(scpi_t * context, const void * array, size_t count, size_t item_size, scpi_array_format_t format) {
 
     if (SCPI_GetNativeFormat() == format) {
         switch (item_size) {
@@ -1784,9 +1785,11 @@ static size_t produceResultArrayBinary(scpi_t * context, const void * array, siz
 }
 
 
-#define RESULT_ARRAY(func) do {\
+#define RESULT_ARRAY(func, type) do {\
     size_t result = 0;\
-    if (format == SCPI_FORMAT_ASCII) {\
+    if (format == SCPI_FORMAT_SELECTED) {\
+        result = resultArraySelected(context, array, count, type, sizeof(*array));\
+    } else if (format == SCPI_FORMAT_ASCII) {\
         size_t i;\
         for (i = 0; i < count; i++) {\
             result += func(context, array[i]);\
@@ -1806,7 +1809,7 @@ static size_t produceResultArrayBinary(scpi_t * context, const void * array, siz
  * @return
  */
 size_t SCPI_ResultArrayInt8(scpi_t * context, const int8_t * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultInt8);
+    RESULT_ARRAY(SCPI_ResultInt8, SCPI_DATA_INTEGER);
 }
 
 /**
@@ -1818,7 +1821,7 @@ size_t SCPI_ResultArrayInt8(scpi_t * context, const int8_t * array, size_t count
  * @return
  */
 size_t SCPI_ResultArrayUInt8(scpi_t * context, const uint8_t * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultUInt8);
+    RESULT_ARRAY(SCPI_ResultUInt8, SCPI_DATA_UINTEGER);
 }
 
 /**
@@ -1830,7 +1833,7 @@ size_t SCPI_ResultArrayUInt8(scpi_t * context, const uint8_t * array, size_t cou
  * @return
  */
 size_t SCPI_ResultArrayInt16(scpi_t * context, const int16_t * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultInt16);
+    RESULT_ARRAY(SCPI_ResultInt16, SCPI_DATA_INTEGER);
 }
 
 /**
@@ -1842,7 +1845,7 @@ size_t SCPI_ResultArrayInt16(scpi_t * context, const int16_t * array, size_t cou
  * @return
  */
 size_t SCPI_ResultArrayUInt16(scpi_t * context, const uint16_t * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultUInt16);
+    RESULT_ARRAY(SCPI_ResultUInt16, SCPI_DATA_UINTEGER);
 }
 
 /**
@@ -1854,7 +1857,7 @@ size_t SCPI_ResultArrayUInt16(scpi_t * context, const uint16_t * array, size_t c
  * @return
  */
 size_t SCPI_ResultArrayInt32(scpi_t * context, const int32_t * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultInt32);
+    RESULT_ARRAY(SCPI_ResultInt32, SCPI_DATA_INTEGER);
 }
 
 /**
@@ -1866,7 +1869,7 @@ size_t SCPI_ResultArrayInt32(scpi_t * context, const int32_t * array, size_t cou
  * @return
  */
 size_t SCPI_ResultArrayUInt32(scpi_t * context, const uint32_t * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultUInt32);
+    RESULT_ARRAY(SCPI_ResultUInt32, SCPI_DATA_UINTEGER);
 }
 
 /**
@@ -1878,7 +1881,7 @@ size_t SCPI_ResultArrayUInt32(scpi_t * context, const uint32_t * array, size_t c
  * @return
  */
 size_t SCPI_ResultArrayInt64(scpi_t * context, const int64_t * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultInt64);
+    RESULT_ARRAY(SCPI_ResultInt64, SCPI_DATA_INTEGER);
 }
 
 /**
@@ -1890,7 +1893,7 @@ size_t SCPI_ResultArrayInt64(scpi_t * context, const int64_t * array, size_t cou
  * @return
  */
 size_t SCPI_ResultArrayUInt64(scpi_t * context, const uint64_t * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultUInt64);
+    RESULT_ARRAY(SCPI_ResultUInt64, SCPI_DATA_UINTEGER);
 }
 
 /**
@@ -1902,7 +1905,7 @@ size_t SCPI_ResultArrayUInt64(scpi_t * context, const uint64_t * array, size_t c
  * @return
  */
 size_t SCPI_ResultArrayFloat(scpi_t * context, const float * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultFloat);
+    RESULT_ARRAY(SCPI_ResultFloat, SCPI_DATA_REAL);
 }
 
 /**
@@ -1914,7 +1917,7 @@ size_t SCPI_ResultArrayFloat(scpi_t * context, const float * array, size_t count
  * @return
  */
 size_t SCPI_ResultArrayDouble(scpi_t * context, const double * array, size_t count, scpi_array_format_t format) {
-    RESULT_ARRAY(SCPI_ResultDouble);
+    RESULT_ARRAY(SCPI_ResultDouble, SCPI_DATA_REAL);
 }
 
 /**
@@ -1939,33 +1942,54 @@ static scpi_bool_t nextIsArbitraryBlock(scpi_t * context) {
  * @param context
  * @param data - array to fill
  * @param i_count - number of elements of data
+ * @param type - SCPI_DATA_INTEGER, SCPI_DATA_UINTEGER or SCPI_DATA_REAL
  * @param item_size - 1, 2, 4 or 8
  * @param o_count - real number of filled elements
  * @param format
  * @return TRUE on success
  */
-static scpi_bool_t paramArrayBinary(scpi_t * context, void * data, size_t i_count, size_t item_size, size_t * o_count, scpi_array_format_t format) {
-    const size_t swap = (SCPI_GetNativeFormat() == format) ? 0 : item_size - 1;
+static scpi_bool_t paramArrayBinary(scpi_t * context, void * data, size_t i_count, scpi_data_type_t type, size_t item_size, size_t * o_count, scpi_array_format_t format) {
+    scpi_data_type_t block_type = type;
+    size_t block_size = item_size;
+    size_t swap;
+    char native[8];
     const char * block;
     size_t len;
     size_t i;
+    size_t k;
 
     *o_count = 0;
+    if (format == SCPI_FORMAT_SELECTED) {
+        block_type = context->data_format.type;
+        block_size = context->data_format.length / 8;
+        format = context->data_format.border;
+    }
+    if (!isBlockType(block_type)) {
+        SCPI_ErrorPush(context, SCPI_ERROR_DATA_TYPE_ERROR);
+        return FALSE;
+    }
     if (!SCPI_ParamArbitraryBlock(context, &block, &len, TRUE)) {
         return FALSE;
     }
-    if (len % item_size != 0) {
+    if (len % block_size != 0) {
         SCPI_ErrorPush(context, SCPI_ERROR_INVALID_BLOCK_DATA);
         return FALSE;
     }
-    if (len / item_size > i_count) {
+    if (len / block_size > i_count) {
         SCPI_ErrorPush(context, SCPI_ERROR_TOO_MUCH_DATA);
         return FALSE;
     }
-    for (i = 0; i < len; i++) {
-        ((char *) data)[i] = block[i ^ swap];
+    swap = (SCPI_GetNativeFormat() == format) ? 0 : block_size - 1;
+    for (i = 0; i < len / block_size; i++) {
+        for (k = 0; k < block_size; k++) {
+            native[k] = block[i * block_size + (k ^ swap)];
+        }
+        if (!convertNumber(native, block_type, block_size, (char *) data + i * item_size, type, item_size)) {
+            SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
+            return FALSE;
+        }
     }
-    *o_count = len / item_size;
+    *o_count = len / block_size;
     return TRUE;
 }
 
@@ -1973,9 +1997,9 @@ static scpi_bool_t paramArrayBinary(scpi_t * context, void * data, size_t i_coun
  * Template macro to generate all SCPI_ParamArrayXYZ function
  * SCPI-99 Vol. 2 9.2: ASCII data are always valid
  */
-#define PARAM_ARRAY_TEMPLATE(func) do{\
+#define PARAM_ARRAY_TEMPLATE(func, type) do{\
     if ((format != SCPI_FORMAT_ASCII) && nextIsArbitraryBlock(context)) {\
-        return paramArrayBinary(context, data, i_count, sizeof (*data), o_count, format);\
+        return paramArrayBinary(context, data, i_count, type, sizeof (*data), o_count, format);\
     }\
     for (*o_count = 0; *o_count < i_count; (*o_count)++) {\
         if (!func(context, &data[*o_count], mandatory)) {\
@@ -1997,7 +2021,7 @@ static scpi_bool_t paramArrayBinary(scpi_t * context, void * data, size_t i_coun
  * @return TRUE on success
  */
 scpi_bool_t SCPI_ParamArrayInt32(scpi_t * context, int32_t *data, size_t i_count, size_t *o_count, scpi_array_format_t format, scpi_bool_t mandatory) {
-    PARAM_ARRAY_TEMPLATE(SCPI_ParamInt32);
+    PARAM_ARRAY_TEMPLATE(SCPI_ParamInt32, SCPI_DATA_INTEGER);
 }
 
 /**
@@ -2011,7 +2035,7 @@ scpi_bool_t SCPI_ParamArrayInt32(scpi_t * context, int32_t *data, size_t i_count
  * @return TRUE on success
  */
 scpi_bool_t SCPI_ParamArrayUInt32(scpi_t * context, uint32_t *data, size_t i_count, size_t *o_count, scpi_array_format_t format, scpi_bool_t mandatory) {
-    PARAM_ARRAY_TEMPLATE(SCPI_ParamUInt32);
+    PARAM_ARRAY_TEMPLATE(SCPI_ParamUInt32, SCPI_DATA_UINTEGER);
 }
 
 /**
@@ -2025,7 +2049,7 @@ scpi_bool_t SCPI_ParamArrayUInt32(scpi_t * context, uint32_t *data, size_t i_cou
  * @return TRUE on success
  */
 scpi_bool_t SCPI_ParamArrayInt64(scpi_t * context, int64_t *data, size_t i_count, size_t *o_count, scpi_array_format_t format, scpi_bool_t mandatory) {
-    PARAM_ARRAY_TEMPLATE(SCPI_ParamInt64);
+    PARAM_ARRAY_TEMPLATE(SCPI_ParamInt64, SCPI_DATA_INTEGER);
 }
 
 /**
@@ -2039,7 +2063,7 @@ scpi_bool_t SCPI_ParamArrayInt64(scpi_t * context, int64_t *data, size_t i_count
  * @return TRUE on success
  */
 scpi_bool_t SCPI_ParamArrayUInt64(scpi_t * context, uint64_t *data, size_t i_count, size_t *o_count, scpi_array_format_t format, scpi_bool_t mandatory) {
-    PARAM_ARRAY_TEMPLATE(SCPI_ParamUInt64);
+    PARAM_ARRAY_TEMPLATE(SCPI_ParamUInt64, SCPI_DATA_UINTEGER);
 }
 
 /**
@@ -2053,7 +2077,7 @@ scpi_bool_t SCPI_ParamArrayUInt64(scpi_t * context, uint64_t *data, size_t i_cou
  * @return TRUE on success
  */
 scpi_bool_t SCPI_ParamArrayFloat(scpi_t * context, float *data, size_t i_count, size_t *o_count, scpi_array_format_t format, scpi_bool_t mandatory) {
-    PARAM_ARRAY_TEMPLATE(SCPI_ParamFloat);
+    PARAM_ARRAY_TEMPLATE(SCPI_ParamFloat, SCPI_DATA_REAL);
 }
 
 /**
@@ -2067,5 +2091,5 @@ scpi_bool_t SCPI_ParamArrayFloat(scpi_t * context, float *data, size_t i_count, 
  * @return TRUE on success
  */
 scpi_bool_t SCPI_ParamArrayDouble(scpi_t * context, double *data, size_t i_count, size_t *o_count, scpi_array_format_t format, scpi_bool_t mandatory) {
-    PARAM_ARRAY_TEMPLATE(SCPI_ParamDouble);
+    PARAM_ARRAY_TEMPLATE(SCPI_ParamDouble, SCPI_DATA_REAL);
 }
