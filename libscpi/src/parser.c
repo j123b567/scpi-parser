@@ -165,9 +165,14 @@ static match_result_t findCommandHeader(scpi_t * context, const char * header, i
     int32_t i;
     const scpi_command_t * cmd;
     match_result_t result = MATCH_NONE;
+    char first = header[(len > 1) && (header[0] == ':')];
 
     for (i = 0; context->cmdlist[i].pattern != NULL; i++) {
         cmd = &context->cmdlist[i];
+        /* skip most of other commands quickly, letters differ in low 5 bits */
+        if ((cmd->pattern[0] != '[') && ((cmd->pattern[cmd->pattern[0] == ':'] ^ first) & 0x1f)) {
+            continue;
+        }
         switch (matchCommand(cmd->pattern, header, len, NULL, 0, 0)) {
             case MATCH_OK:
                 context->param_list.cmd = cmd;
