@@ -41,6 +41,7 @@
  */
 
 #include <ctype.h>
+#include <string.h>
 
 #include "scpi/error.h"
 #include "scanner_private.h"
@@ -140,6 +141,7 @@ static void resetUnit(scpi_scanner_t * s, scpi_scan_unit_t * u) {
  * @param pos offset of the first byte of the unit
  */
 void scpiScan_Init(scpi_scanner_t * s, scpi_scan_unit_t * u, size_t pos) {
+    memset(s, 0, sizeof (*s));
     s->pos = pos;
     resetUnit(s, u);
 }
