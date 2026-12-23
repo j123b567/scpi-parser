@@ -92,6 +92,46 @@ jobs:
         CFLAGS: -DSCPI_USER_CONFIG -Itest/custom_registers
       run: make -C libscpi clean test
 
+  compilers:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        gcc: ["4.8", "9", "14"]
+        bits: [64, 32]
+        include:
+        - image: ubuntu:24.04
+        - gcc: "4.8"
+          image: ubuntu:18.04
+        - bits: 64
+          arch: amd64
+        - bits: 32
+          arch: i386
+    name: gcc-${{ matrix.gcc }}-${{ matrix.bits }}bit
+    steps:
+    - uses: actions/checkout@v2
+
+    # checkout does not run in the old image, so only the build is in the container
+    - name: build_and_test
+      env:
+        CC: gcc-${{ matrix.gcc }}
+        BITS: ${{ matrix.bits }}
+        ARCH: ${{ matrix.arch }}
+      run: |
+        docker run --rm -i -e CC -e BITS -e ARCH -v "$PWD:/src" -w /src ${{ matrix.image }} sh -e <<'EOF'
+        dpkg --add-architecture i386
+        apt-get update -qq
+        apt-get install -qq -y --no-install-recommends make $CC-multilib libc6-dev:$ARCH libcunit1-dev:$ARCH < /dev/null > /dev/null
+        export LDFLAGS=-m$BITS
+        # x87 FPU: round to double on assignment as C requires, GNU mode does not
+        arch="-m$BITS -fexcess-precision=standard"
+        for flags in -Og -O2 -Os -O3 -std=c89 -std=c99; do
+          echo "== $CC -m$BITS $flags"
+          CFLAGS="$arch $flags -Wall -Werror" make -C libscpi clean all
+          CFLAGS="$arch $flags" make -C libscpi test
+        done
+        EOF
+
   fuzz:
     runs-on: ubuntu-latest
     steps:
