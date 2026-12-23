@@ -1142,14 +1142,13 @@ scpi_bool_t SCPI_ParamToFloat(scpi_t * context, scpi_parameter_t * parameter, fl
             result = ParamToDecimal(context, parameter, &decimal);
             if (result) {
                 val = doubleToFloat(decimalToDouble(&decimal));
-            }
-            /* SCPI-99 7.2 */
-            if (result && (val > (float) SCPI_STD_INFINITY || val < -(float) SCPI_STD_INFINITY)) {
-                SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
-                result = FALSE;
-            }
-            if (result) {
-                *value = val;
+                /* SCPI-99 7.2 */
+                if (val > (float) SCPI_STD_INFINITY || val < -(float) SCPI_STD_INFINITY) {
+                    SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
+                    result = FALSE;
+                } else {
+                    *value = val;
+                }
             }
             break;
         default:
@@ -1190,14 +1189,13 @@ scpi_bool_t SCPI_ParamToDouble(scpi_t * context, scpi_parameter_t * parameter, d
             result = ParamToDecimal(context, parameter, &decimal);
             if (result) {
                 val = decimalToDouble(&decimal);
-            }
-            /* SCPI-99 7.2 */
-            if (result && (val > SCPI_STD_INFINITY || val < -SCPI_STD_INFINITY)) {
-                SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
-                result = FALSE;
-            }
-            if (result) {
-                *value = val;
+                /* SCPI-99 7.2 */
+                if (val > SCPI_STD_INFINITY || val < -SCPI_STD_INFINITY) {
+                    SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
+                    result = FALSE;
+                } else {
+                    *value = val;
+                }
             }
             break;
         default:
