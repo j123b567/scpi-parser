@@ -1295,7 +1295,7 @@ static void testSCPI_ParamUInt64(void) {
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
     CU_ASSERT_EQUAL(result, expected_result);                                           \
     if (expected_result) {                                                              \
-        CU_ASSERT_DOUBLE_EQUAL(value, expected_value, 0.000001);                        \
+        CU_ASSERT_DOUBLE_EQUAL(value, (float) (expected_value), 0.000001);              \
     } else {                                                                            \
         CU_ASSERT_DOUBLE_EQUAL(value, 42, 0);                                           \
     }                                                                                   \
@@ -1338,7 +1338,7 @@ static void testSCPI_ParamFloat(void) {
     SCPI_ErrorPop(&scpi_context, &errCode);                                             \
     CU_ASSERT_EQUAL(result, expected_result);                                           \
     if (expected_result) {                                                              \
-        CU_ASSERT_DOUBLE_EQUAL(value, expected_value, 0.000001);                        \
+        CU_ASSERT_DOUBLE_EQUAL(value, (double) (expected_value), 0.000001);             \
     } else {                                                                            \
         CU_ASSERT_DOUBLE_EQUAL(value, 42, 0);                                           \
     }                                                                                   \
@@ -1760,7 +1760,7 @@ static void testChannelList(void) {
     if (expected_result) {                                                              \
         CU_ASSERT_EQUAL(value.special, expected_special);                               \
         if (value.special) CU_ASSERT_EQUAL(value.content.tag, expected_tag);                    \
-        if (!value.special) CU_ASSERT_DOUBLE_EQUAL(value.content.value, expected_value, 0.000001);\
+        if (!value.special) CU_ASSERT_DOUBLE_EQUAL(value.content.value, (double) (expected_value), 0.000001);\
         CU_ASSERT_EQUAL(value.unit, expected_unit);                                     \
         CU_ASSERT_EQUAL(value.base, expected_base);                                     \
     }                                                                                   \

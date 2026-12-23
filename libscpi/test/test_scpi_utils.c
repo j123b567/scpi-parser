@@ -496,7 +496,7 @@ static void test_strToDouble() {
 
     result = strToDouble("1.25", 3, &val);
     CU_ASSERT_EQUAL(result, 3);
-    CU_ASSERT_EQUAL(val, 1.2);
+    CU_ASSERT_EQUAL(val, (double) 1.2);
 
 #define TEST_STR_TO_DOUBLE_EXACT(s)                     \
     do {                                                \
@@ -527,13 +527,13 @@ static void test_strToFloat() {
 
     result = strToFloat("0.1", 3, &val);
     CU_ASSERT_EQUAL(result, 3);
-    CU_ASSERT_EQUAL(val, 0.1f);
+    CU_ASSERT_EQUAL(val, (float) 0.1f);
     result = strToFloat("1e39", 4, &val);
     CU_ASSERT_EQUAL(result, 4);
     CU_ASSERT(val > 0 && val - val != 0);
     result = strToFloat("1.25", 3, &val);
     CU_ASSERT_EQUAL(result, 3);
-    CU_ASSERT_EQUAL(val, 1.2f);
+    CU_ASSERT_EQUAL(val, (float) 1.2f);
     result = strToFloat("3.40282347e38", 13, &val);
     CU_ASSERT_EQUAL(result, 13);
     CU_ASSERT_EQUAL(val, FLT_MAX);
